@@ -74,9 +74,12 @@ afterAll(async () => {
 });
 
 describe.sequential("DeepSeek Harness provider", () => {
-  it("ships the replay modules in the npm package", async () => {
+  it("ships the provider modules in the npm package", async () => {
     const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
-    expect(pkg.files).toEqual(expect.arrayContaining(["server/session-replay.ts", "server/dsh-home.ts", "server/image-startup.ts", "server/diagnostics.ts"]));
+    expect(pkg.files).toEqual(expect.arrayContaining([
+      "server/session-replay.ts", "server/dsh-home.ts", "server/image-startup.ts",
+      "server/diagnostics.ts", "server/tool-call-detail.ts",
+    ]));
   });
 
   describe("Paseo system prompt", () => {
@@ -314,7 +317,7 @@ describe.sequential("DeepSeek Harness provider", () => {
     });
   });
 
-  it("reads the per-session DSH_HOME through the production provider", async () => {
+  it("matches live tool rows with v4 replay from the per-session DSH_HOME", async () => {
     const connection = await connect();
     const collector = collect(connection);
     try {
@@ -323,6 +326,26 @@ describe.sequential("DeepSeek Harness provider", () => {
       const opened = await collector.waitFor((event) => event.type === "session.opened" && event.sessionId === initial.sessionId);
       if (opened.type !== "session.opened" || !opened.persistence) throw new Error("Missing persistence");
       const nativeId = (opened.persistence.data as { sessionId: string }).sessionId;
+      await waitForReady(collector, initial.sessionId);
+      await connection.send(messagePrompt(initial.sessionId, "read-note", "read note"));
+      await collector.waitFor((event) => event.type === "session.turn" && event.state === "completed");
+      const sdk = JSON.parse(await readFile(new URL("../node_modules/@getpaseo/plugin/package.json", import.meta.url), "utf8"));
+      const minor = Number(sdk.version.split(".")[1]);
+      const text = "Synthetic note: violet-4817.";
+      const row = { id: "tool-1", callId: "tool-1", name: "read" };
+      const detail = minor >= 17
+        ? { type: "read", filePath: "note.txt" }
+        : { type: "unknown", input: { file_path: "note.txt" }, output: null };
+      const result = minor >= 17
+        ? { content: text }
+        : { output: { content: [{ type: "content", content: { type: "text", text } }] } };
+      const toolRows = (events: ProviderEvent[]) => events.flatMap(event =>
+        event.type === "timeline.item" && event.item.type === "tool_call" ? [event.item] : []);
+      const live = toolRows(collector.events);
+      expect(live).toMatchObject([
+        { ...row, status: "running", detail },
+        { ...row, status: "completed", detail: { ...detail, ...result } },
+      ]);
       await writeReplayFixture(initial.config.env!.DSH_HOME, nativeId, cwdA);
       await connection.send({ type: "session.close", requestId: "close-before-replay", sessionId: initial.sessionId });
       await collector.waitFor((event) => event.type === "session.closed" && event.sessionId === initial.sessionId);
@@ -333,8 +356,8 @@ describe.sequential("DeepSeek Harness provider", () => {
       const history = collector.events.slice(start).filter((event) => event.type === "timeline.item");
       // Paseo admitted pre-response replay starting in 0.13. The minimum 0.11
       // SDK still drops it; keep that boundary explicit instead of claiming UI support.
-      const sdk = JSON.parse(await readFile(new URL("../node_modules/@getpaseo/plugin/package.json", import.meta.url), "utf8"));
-      if (Number(sdk.version.split(".")[1]) >= 13) {
+      if (minor >= 13) {
+        expect(toolRows(history)).toEqual(live);
         expect(history).toEqual(expect.arrayContaining([
           expect.objectContaining({ item: expect.objectContaining({ type: "user_message", text: "Read the synthetic note." }) }),
           expect.objectContaining({ item: expect.objectContaining({ type: "reasoning", text: "I will read the note." }) }),

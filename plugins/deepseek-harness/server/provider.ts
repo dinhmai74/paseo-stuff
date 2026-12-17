@@ -15,6 +15,7 @@ import {
   type DshConnectorContext,
 } from "./dsh-compatibility";
 import type { ReplayFailureReason } from "./session-replay";
+import { dshToolCallTransformer } from "./tool-call-detail";
 
 const PROVIDER_ID = "deepseek-harness";
 const DEFAULT_COMMAND = ["dsh", "--profile", "acp"] as const;
@@ -70,6 +71,7 @@ export function createDeepSeekHarnessProvider(
     description: "DeepSeek Harness through its official ACP profile.",
     icon: "icon.svg",
     acpOptions,
+    transformers: [dshToolCallTransformer],
     connector: () => {
       const scope = storage.getStore();
       if (!scope) {

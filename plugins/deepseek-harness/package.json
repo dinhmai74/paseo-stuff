@@ -27,6 +27,7 @@
     "icon.svg",
     "index.server.ts",
     "server/provider.ts",
+    "server/tool-call-detail.ts",
     "server/dsh-compatibility.ts",
     "server/diagnostics.ts",
     "server/dsh-home.ts",
