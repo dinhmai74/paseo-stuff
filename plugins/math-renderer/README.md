@@ -20,7 +20,7 @@ text; tap one to see its source. No extra panel or duplicate message toolbar.
 
 Plugins run as trusted, unsandboxed code. Review the source, choose the target daemon,
 and enable plugins in Paseo before installing. Install the
-reviewed [registry](https://paseo.sh/plugins) entry `geoqiao/math-renderer`:
+reviewed [registry](https://paseo.sh/plugins/geoqiao/math-renderer) entry `geoqiao/math-renderer`:
 
 ```sh
 paseo plugin add geoqiao/math-renderer --host <host:port>
@@ -48,17 +48,15 @@ paseo plugin add git:geoqiao/paseo-stuff:plugins/math-renderer --ref math-render
 Paseo reads a bare `owner/name` source as a registry ID, so the `git:` prefix is
 required. If the registry install fails with "npm artifact changed since review", the daemon's
 npm uses a registry mirror; see
-[the fix](../../README.md#registry-mirrors-and-artifact-verification).
+[the fix](https://github.com/geoqiao/paseo-stuff#registry-mirrors-and-artifact-verification).
 
 The manifest ID is `math-renderer`. This directory is independently installable;
 it does not import any sibling plugin or depend on root-installed packages.
 For local development, run the checks below, then install this directory or reload
 the existing runtime ID.
 
-Beta.7 requires Paseo 0.13 and hands formula-free blocks to the host Markdown
-renderer. Beta.6 is published on npm. Beta.5 adds inline math. Beta.2 fixed mobile
-bundle loading and added bold Greek symbols.
-See [verification details](docs/verification.md) for each release.
+See the [changelog](CHANGELOG.md) for release notes and the
+[verification record](docs/verification.md) for tested versions.
 
 If you used the earlier local prototype alias `paseo-math-renderer-prototype`, keep
 that installation's ID for reload/disable. Do not enable a second copy alongside it.
@@ -209,3 +207,8 @@ daemon in the 0.14.0 web client under Collapse turns, including native-reply mod
 
 Plugin-authored code is MIT. Third-party code, glyphs, WASM and pinned host fixtures
 retain their licenses. See [THIRD_PARTY.md](THIRD_PARTY.md), `third-party/`, and the fixture LICENSE.
+
+## Thanks
+
+Thanks to everyone who contributed to Math Renderer or reported an issue.
+[Contributors & Thanks](https://github.com/geoqiao/paseo-stuff#contributors--thanks)

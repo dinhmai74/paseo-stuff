@@ -1,112 +1,124 @@
 # Paseo Stuff
 
-> **Guides & Project Page:** [Paseo Complete Setup & Usage Guide (中文)](https://geoqiao.me/blog/paseo-guide/) · [paseo-stuff Project Page](https://geoqiao.me/projects/paseo-stuff/)
-> **Workflow & Comparisons:** [Paseo Multi-Agent Profile Workflow](https://geoqiao.me/blog/how-i-use-paseo/) · [Orca vs Paseo](https://geoqiao.me/blog/how-i-use-orca/)
+Two maintained plugins for [Paseo](https://paseo.sh). DeepSeek Harness runs
+DeepSeek coding agents in Paseo, and Math Renderer typesets LaTeX in chat.
+[Contributing](#contributing) · [Contributors & Thanks](#contributors--thanks)
 
-This repository maintains [DeepSeek Harness](plugins/deepseek-harness), which
-connects Paseo to the official DSH executable through its ACP profile, and
-[Math Renderer](plugins/math-renderer), which renders inline and block LaTeX in
-assistant replies. Install DSH and configure credentials on the daemon machine.
+## Install
 
-## Install DeepSeek Harness
+Review the source before enabling plugins on the intended daemon. Paseo plugins
+run as trusted, unsandboxed code.
 
-Paseo plugins run as trusted, unsandboxed code. Review the
-[plugin README](plugins/deepseek-harness/README.md) and enable plugins on the
-intended Paseo daemon. Install from the official registry:
+| Maintained plugin | What it adds | Requirements | Details |
+| --- | --- | --- | --- |
+| DeepSeek Harness | Runs the official `dsh` CLI over ACP with session resume and tool results in Paseo. | Paseo 0.11+, with [DSH and credentials set up on the daemon machine](plugins/deepseek-harness/README.md#install-prerequisites). | [README](plugins/deepseek-harness/README.md) · [Plugin store](https://paseo.sh/plugins/geoqiao/deepseek-harness) |
+| Math Renderer | Renders inline and block LaTeX in completed assistant replies. | Paseo 0.13+ | [README](plugins/math-renderer/README.md) · [Plugin store](https://paseo.sh/plugins/geoqiao/math-renderer) |
 
-~~~sh
+Run the add command for the plugin you want, then check its status on the same host.
+
+```sh
 paseo plugin add geoqiao/deepseek-harness --host <host:port>
-~~~
-
-For an exact version, install from npm or from its immutable Git tag:
-
-~~~sh
-paseo plugin add npm:paseo-deepseek-harness@0.1.0-beta.23 --host <host:port>
-paseo plugin add git:geoqiao/paseo-stuff:plugins/deepseek-harness --ref deepseek-harness-v0.1.0-beta.23 --host <host:port>
-~~~
-
-The Git subdirectory selects the plugin. Paseo 0.11 and later interpret a bare
-`owner/name` as a registry ID. Use the `git:` prefix for a direct Git install.
-See [migration notes](MIGRATION.md) before changing an existing source.
-
-DeepSeek Harness requires **Paseo 0.11.0 or later**. The stable verification
-target is **0.16.2**, and the minimum SDK pin is **0.11.4**. The current verified
-official DSH CLI is **0.2.2-rc.5**, which requires **Node.js >=24.9.0**. See the
-[verification record](plugins/deepseek-harness/docs/verification.md) for beta,
-isolated provider and UI check results.
-
-## Install Math Renderer
-
-Math Renderer requires **Paseo 0.13 or later**. Enable plugins on the intended
-daemon and install from the official registry:
-
-~~~sh
 paseo plugin add geoqiao/math-renderer --host <host:port>
-~~~
+paseo --host <host:port> plugin ls
+```
 
-The [Math Renderer README](plugins/math-renderer/README.md) has pinned npm and
-Git install commands, compatibility details and verification history.
+Each plugin README has direct npm and pinned Git installation commands, plus
+compatibility and verification details. Paseo 0.11 and later treat a bare
+`owner/name` as a registry ID. Use the `git:` prefix for a direct Git install.
+See the [migration notes](MIGRATION.md) before changing an existing installation's source.
+
+<a name="if-a-registry-install-fails-with-npm-artifact-changed-since-review"></a>
 
 ### Registry mirrors and artifact verification
 
-Paseo 0.12.0 through 0.15.4 also compare the tarball URL, so a registry mirror
-can cause an “npm artifact changed since review” error. Paseo 0.16.1 accepts
-different mirror URLs with matching version and integrity. On affected hosts,
-use the direct npm install above or set `npm config set replace-registry-host never`
-as the daemon's user before retrying the registry install.
-[Upstream fix](https://github.com/getpaseo/paseo/pull/8756)
+On Paseo 0.12.0 through 0.15.4, a registry mirror can cause an “npm artifact
+changed since review” error because those versions compare the tarball URL.
+Paseo 0.16.1 accepts mirror URLs when the version and integrity match. On
+affected hosts, use the direct npm command from the plugin README or run
+`npm config set replace-registry-host never` as the daemon's user before
+retrying the registry install. [Upstream fix](https://github.com/getpaseo/paseo/pull/8756)
 
-## Development
+## Contributing
 
-Run npm from the plugin directory:
+[Open an issue](https://github.com/geoqiao/paseo-stuff/issues/new) with the
+affected plugin, Paseo app and daemon versions, and steps to reproduce.
+For pull requests, follow the [development rules](AGENTS.md) and run the
+checks from the affected plugin directory. Each plugin installs independently.
 
-~~~sh
-cd plugins/deepseek-harness
+```sh
 npm ci --ignore-scripts --legacy-peer-deps --no-audit --no-fund
 npm run check
-~~~
+```
 
-For Math Renderer, run the same install command from `plugins/math-renderer`,
-then run `npm run prepare:markdown`, `npm run prepare:wasm` and `npm run check`.
+For Math Renderer, run `npm run prepare:markdown` and `npm run prepare:wasm`
+after installing dependencies and before `npm run check`.
 
-CI checks both plugins on Node.js 22 and 24 and exercises the real Windows DSH
-launcher. The Orca automation **Paseo Stuff 每日维护** checks both plugins and
-shared maintenance daily at 08:00 Asia/Shanghai. See the
-[maintenance guide](.github/maintenance/README.md) and [development rules](AGENTS.md).
+CI tests both maintained plugins on Node.js 22 and 24, checks their packed
+artifacts in a Paseo daemon, and exercises the real Windows DSH launcher.
+The [maintenance guide](.github/maintenance/README.md) records the daily checks
+and release boundaries.
 
-## Releases and registry
+### Releases and registry
 
-Releases use `deepseek-harness-v<version>` or `math-renderer-v<version>`, with
-the version from the plugin's `package.json`. Publishing a GitHub Release triggers
-[trusted npm publishing](.github/workflows/publish-npm.yml). The workflow
-checks the version and runs the plugin checks. To retry a release, dispatch the
-workflow with the same tag. Versions already on npm are skipped.
+Tags use `deepseek-harness-v<version>` or `math-renderer-v<version>`, with the
+version from the plugin's `package.json`. A GitHub Release starts
+[trusted npm publishing](.github/workflows/publish-npm.yml), which checks the
+version and runs the plugin checks. Maintainers can dispatch the workflow with
+the same tag to retry. The workflow skips versions already published to npm.
 
-The packed manifest removes Git-only build commands and the package ships an
-`npm-shrinkwrap.json` for production dependencies. CI installs those dependencies
-and loads the result in a Paseo daemon.
-
-The official registry records for
-[DeepSeek Harness](https://github.com/getpaseo/plugins/blob/main/plugins/geoqiao/deepseek-harness.json)
+The packed manifest omits Git-only build steps, and the package ships an
+`npm-shrinkwrap.json` for production dependencies. The official registry
+records for [DeepSeek Harness](https://github.com/getpaseo/plugins/blob/main/plugins/geoqiao/deepseek-harness.json)
 and [Math Renderer](https://github.com/getpaseo/plugins/blob/main/plugins/geoqiao/math-renderer.json)
-pin their reviewed npm artifacts. The registry opens a bump PR when a new npm
-version appears. Both plugins keep English and Simplified Chinese overviews next
-to their manifests. Their Paseo Cafe entries use this repository and the
-corresponding plugin subdirectories.
+pin reviewed npm artifacts. The registry opens update PRs for new npm versions.
+Both plugins ship English and Simplified Chinese overviews beside their manifests.
+Their [Paseo Cafe entries](MIGRATION.md#historical-moves) point to this repository
+and the corresponding plugin directories.
+
+## Contributors & Thanks
+
+### Code Contributors
+
+- [@Chengxin-Xu](https://github.com/Chengxin-Xu) restored DeepSeek Harness session history on reload and fixed replay across compaction and metadata events. [#46](https://github.com/geoqiao/paseo-stuff/pull/46), [#52](https://github.com/geoqiao/paseo-stuff/pull/52), [#53](https://github.com/geoqiao/paseo-stuff/pull/53), [issue #43](https://github.com/geoqiao/paseo-stuff/issues/43)
+- [@bombardirr](https://github.com/bombardirr) added image attachment previews to DeepSeek Harness chat replay. [#65](https://github.com/geoqiao/paseo-stuff/pull/65)
+- [@mkadrlik](https://github.com/mkadrlik) made Math Renderer leave generative-UI replies to their own renderer. [#66](https://github.com/geoqiao/paseo-stuff/pull/66)
+- [@vflopes](https://github.com/vflopes) passed Paseo's system prompt through to DeepSeek Harness sessions. [#80](https://github.com/geoqiao/paseo-stuff/pull/80)
+- [@thirjp](https://github.com/thirjp) added typed DeepSeek Harness tool-call rows in [#87](https://github.com/geoqiao/paseo-stuff/pull/87), merged through [#88](https://github.com/geoqiao/paseo-stuff/pull/88). [Issue #86](https://github.com/geoqiao/paseo-stuff/issues/86)
+
+### Special Thanks (Bug Reports & Diagnostics)
+
+[@124Orange](https://github.com/124Orange) diagnosed the Windows `dsh.cmd`
+launch failure and documented 17 `spawn EFTYPE` test failures in
+[#27](https://github.com/geoqiao/paseo-stuff/pull/27). That work led directly
+to the Paseo 0.11 SDK launch fix and Windows CI in
+[#31](https://github.com/geoqiao/paseo-stuff/pull/31).
+
+Thanks also to the issue reporters
+[@Clarence12138](https://github.com/Clarence12138) ([#75](https://github.com/geoqiao/paseo-stuff/issues/75)),
+[@lanotony](https://github.com/lanotony) ([#74](https://github.com/geoqiao/paseo-stuff/issues/74)),
+[@avgnerd](https://github.com/avgnerd) ([#70](https://github.com/geoqiao/paseo-stuff/issues/70)),
+[@gitlsl](https://github.com/gitlsl) ([#35](https://github.com/geoqiao/paseo-stuff/issues/35)),
+[@cybershape](https://github.com/cybershape) ([#28](https://github.com/geoqiao/paseo-stuff/issues/28)),
+[@nlvtai25](https://github.com/nlvtai25) ([#26](https://github.com/geoqiao/paseo-stuff/issues/26)),
+and [@xpufx](https://github.com/xpufx) ([#7](https://github.com/geoqiao/paseo-stuff/issues/7)).
 
 ## Retired plugin
 
-| Plugin | Source and last release |
-| --- | --- |
-| Readable Agent Activity | [Source](plugins/agent-activity) · [0.1.0-beta.14](https://github.com/geoqiao/paseo-stuff/releases/tag/readable-agent-activity-v0.1.0-beta.14) |
+[Readable Agent Activity](plugins/agent-activity/README.md) no longer receives
+fixes, releases, or compatibility checks. Its source, historical npm versions,
+and [last release](https://github.com/geoqiao/paseo-stuff/releases/tag/readable-agent-activity-v0.1.0-beta.14)
+remain available to existing installations.
 
-Readable Agent Activity has stopped receiving fixes, new releases and
-compatibility checks. Historical npm versions and Git tags remain available for
-existing installations. Its README records compatibility for the last release.
+## Guides and project links
+
+[Paseo setup and usage guide (中文)](https://geoqiao.me/blog/paseo-guide/) ·
+[Project page](https://geoqiao.me/projects/paseo-stuff/) ·
+[Multi-agent profile workflow](https://geoqiao.me/blog/how-i-use-paseo/) ·
+[Orca vs Paseo](https://geoqiao.me/blog/how-i-use-orca/)
 
 ## Licenses
 
-Repository-authored material is MIT unless otherwise noted. Each plugin retains
-its license and dependency notices. Vendored fixtures retain their respective
-licenses. Readable Agent Activity derives from Matt Cowger's MIT plugin.
+Repository-authored material is [MIT](LICENSE) unless otherwise noted. Plugin
+dependencies and vendored fixtures retain their own license notices.
+Readable Agent Activity derives from Matt Cowger's MIT plugin.
 [Provenance](plugins/agent-activity/UPSTREAM.md)
