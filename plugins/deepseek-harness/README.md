@@ -51,10 +51,9 @@ the model offers it.
 - On Paseo 0.17.0 and later, live and replayed DSH calls can show shell
   commands, file paths, searches and fetched URLs in native tool rows.
   Paseo 0.17.0–0.17.3 reads the result through the adapter's raw output.
-  Edit and write rows can show proposed changes while running. When the
-  result includes a confirmation, the row switches to raw input and output
-  so the confirmation remains available. Mixed text and image results also
-  keep the raw row. Replay shows image previews separately. Unknown tools
+  `write`, `edit` and `read_image` use raw input and output from the start.
+  This keeps file confirmations, images and descriptions available when
+  Paseo merges updates. Replay shows image previews separately. Unknown tools
   and earlier Paseo versions keep Paseo's standard presentation.
 
 ## Install prerequisites

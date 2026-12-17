@@ -1,5 +1,28 @@
 # Verification and limits
 
+## Final tool results on Paseo 0.21.5 (2026-12-17)
+
+Paseo 0.21.5 keeps an earlier typed detail when merging a later raw result
+for the same call. On #88 this hid file confirmations and image output in
+the final timeline even though the provider emitted them. The plugin now
+leaves `write`, `edit` and `read_image` on the standard row throughout.
+
+- Typecheck, lint and 350 tests passed on macOS arm64 with Node 24.24.0
+  and Paseo SDKs 0.11.4, 0.16.2 and 0.21.5. In an isolated copy, 15 focused
+  tests passed, four failed with only the previous transformer restored,
+  and all 15 passed again with the fix.
+- Two isolated 0.21.5 daemons loaded the unpacked npm tarball with its
+  production dependencies. Each ran one two-turn session with a loopback
+  model and official DSH 0.2.2-rc.5 or 0.3.0-rc.3. Both returned the full
+  write and edit confirmations, image description and original PNG bytes
+  in the final timeline. The same rows survived an agent reload. Text reads
+  and searches stayed typed, and an unknown tool retained its error.
+- After each daemon stopped, a fresh provider process replayed the saved
+  v4 session. Both confirmations and the image description survived.
+  The separate preview matched the original PNG byte for byte. The outer
+  macOS sandbox prevented DSH from starting its own shell sandbox, so only
+  the shell error path was exercised. No live client or paid model was used.
+
 ## DSH tool rows (2026-12-17)
 
 - On macOS with Node 24.24.0, typecheck, lint and 347 tests passed with

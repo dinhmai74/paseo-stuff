@@ -34,7 +34,7 @@ it("shows bash as a shell row with its command, workdir and output", () => {
   );
 });
 
-it("shows read and read_image as read rows", () => {
+it("shows text reads with the requested range and result", () => {
   assert.deepEqual(present(dshCall("read", { file_path: "/w/a.ts", offset: 10, limit: 5 }, "x")).detail, {
     type: "read",
     filePath: "/w/a.ts",
@@ -42,23 +42,22 @@ it("shows read and read_image as read rows", () => {
     offset: 10,
     limit: 5,
   });
-  assert.deepEqual(present(dshCall("read_image", { file_path: "/w/a.png" })).detail, {
-    type: "read",
-    filePath: "/w/a.png",
-    content: undefined,
-  });
 });
 
-it("shows edit with its old and new strings and write with its content", () => {
-  assert.deepEqual(
-    present(dshCall("edit", { file_path: "/w/a.ts", old_string: "a", new_string: "b" })).detail,
-    { type: "edit", filePath: "/w/a.ts", oldString: "a", newString: "b" },
-  );
-  assert.deepEqual(present(dshCall("write", { file_path: "/w/n.md", content: "hi" })).detail, {
-    type: "write",
-    filePath: "/w/n.md",
-    content: "hi",
-  });
+it.each([
+  { name: "write", input: { file_path: "a", content: "x" }, text: "Created file" },
+  { name: "edit", input: { file_path: "a", old_string: "x", new_string: "y" }, text: "Updated" },
+  { name: "read_image", input: { file_path: "a.png" }, text: "image follows" },
+])("keeps $name raw from start through completion so Paseo can merge its result", ({ name, input, text }) => {
+  const start = dshCall(name, input);
+  const content: DshToolCallSnapshot["output"][] = [{ type: "content", content: { type: "text", text } }];
+  if (name === "read_image") {
+    content.push({ type: "content", content: { type: "image", mimeType: "image/png", data: "AA==" } });
+  }
+  const end: DshToolCallSnapshot = { ...start, status: "completed", content, output: { content } };
+  // A raw completion cannot replace an earlier typed detail in Paseo 0.21.5.
+  assert.equal(present(start), start);
+  assert.equal(present(end), end);
 });
 
 it("shows grep, glob, web_search and web_fetch as search and fetch rows", () => {
@@ -113,22 +112,19 @@ it("reads the full result from rawOutput on Paseo 0.17.0 through 0.17.3", () => 
   assert.deepEqual(present(call).detail, { type: "shell", command: "cat note", cwd: undefined, output: text });
 });
 
-it("keeps raw results that have no lossless typed representation", () => {
-  const content: DshToolCallSnapshot["output"][] = [
-    { type: "content", content: { type: "text", text: "image follows" } },
-    { type: "content", content: { type: "image", mimeType: "image/png", data: "AA==" } },
-  ];
-  const calls: DshToolCallSnapshot[] = [
-    { ...dshCall("read_image", { file_path: "a.png" }), status: "completed", content, output: { content } },
-    dshCall("edit", { file_path: "a", old_string: "x", new_string: "" }, "Updated"),
-    dshCall("write", { file_path: "a", content: "" }, "Created"),
-    { ...dshCall("bash", { command: "ls" }, "a"), output: { extra: "metadata" } },
-  ];
-  for (const call of calls) assert.equal(present(call), call);
+it("keeps raw results with vendor metadata", () => {
+  const call = { ...dshCall("bash", { command: "ls" }, "a"), output: { extra: "metadata" } };
+  assert.equal(present(call), call);
 });
 
-it("keeps all text blocks including replayed image placeholders", () => {
+it("keeps image descriptions and placeholders together during replay", () => {
   const content = ["one", "[image]"].map(text => ({ type: "content", content: { type: "text", text } }));
-  const call = { ...dshCall("read_image", { file_path: "a.png" }), content, output: { content } };
-  assert.deepEqual(present(call).detail, { type: "read", filePath: "a.png", content: "one\n[image]" });
+  const call = { ...dshCall("read_image", { file_path: "a.png" }, "one"), content, output: { content } };
+  assert.equal(present(call), call);
+});
+
+it("joins multiple plain text blocks for typed rows", () => {
+  const content = ["one", "two"].map(text => ({ type: "content", content: { type: "text", text } }));
+  const call = { ...dshCall("bash", { command: "ls" }, "one"), content, output: { content } };
+  assert.deepEqual(present(call).detail, { type: "shell", command: "ls", cwd: undefined, output: "one\ntwo" });
 });

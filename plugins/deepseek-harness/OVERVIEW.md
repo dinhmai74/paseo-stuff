@@ -6,7 +6,7 @@ If you are upgrading from 0.1.0-beta.12 or earlier, note that the plugin no long
 
 You can create an agent with a custom model at its provider default reasoning effort or a supported explicit effort. Beta.23 fixes the Paseo 0.18.1 picker to show each model's own choices, including **Provider default** when DSH represents it with an empty string.
 
-On Paseo 0.17.0 and later, live and restored tool calls can show commands, file paths, searches and URLs. When a tool row cannot show the complete result, such as an edit confirmation or an image with text, Paseo keeps the raw input and output available. Earlier versions keep their usual tool rows.
+On Paseo 0.17.0 and later, live and restored tool calls can show commands, file paths, searches and URLs. The `write`, `edit` and `read_image` tools use raw input and output from the start so you can see file confirmations, images and descriptions. Earlier versions keep their usual tool rows.
 
 The Usage panel shows your DeepSeek API balance. To get it, the plugin reads the API key the same way `dsh` does, from the environment, `~/.dsh/.credentials.yaml` or `~/.dsh/.env`, and sends it only to DeepSeek's balance endpoint.
 
