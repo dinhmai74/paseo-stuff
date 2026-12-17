@@ -1,5 +1,30 @@
 # Verification and limits
 
+## DSH tool rows (2026-12-17)
+
+- On macOS with Node 24.24.0, typecheck, lint and 347 tests passed with
+  the pinned Paseo SDK 0.11.4 and isolated no-save installs of 0.16.2,
+  0.17.3, 0.17.4 and 0.20.2. The provider tests send separate ACP start
+  and result frames and compare the live rows with a compressed v4 replay
+  on SDKs that admit replay. In an isolated 0.17.3 copy, nine focused
+  checks passed, failed with the original #87 transformer and package
+  manifest restored, then passed again with the fixes.
+- With official DSH 0.2.2-rc.5 and a loopback model stub, the production
+  provider read a synthetic file and reopened the saved session on SDKs
+  0.16.2, 0.17.3 and 0.20.2. The running and completed rows matched replay,
+  including the full result. SDK 0.16.2 kept the raw row. Both newer SDKs
+  produced read rows. On 0.20.2, a separate probe ran bash, write, edit
+  and read_image. Shell output and both file confirmations survived replay.
+  The live image result retained text and image blocks. Replay emitted a
+  placeholder and a separate image preview.
+- The npm tarball included the transformer. With only its shrinkwrapped
+  production dependencies, it loaded on an isolated 0.16.2 daemon and
+  reported the provider ready. These checks did not exercise a live client.
+- A group-writable default directory mode (umask 002) reproduced the same
+  14 image and replay test failures on the base and #87. The test fixtures
+  now request private attachment directories explicitly. The pinned suite
+  passed with umask 002 without changing production permission checks.
+
 ## System prompts on new and resumed sessions (2026-12-13)
 
 - On macOS with Node 24.18.0, typecheck, lint and 323 tests pass with Paseo

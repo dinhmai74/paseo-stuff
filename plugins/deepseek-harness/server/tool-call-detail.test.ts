@@ -8,23 +8,23 @@ import {
 
 // The snapshot Paseo builds from a dsh-acp tool_call: kind "other", title = tool name.
 function dshCall(name: string, input: unknown, outputText?: string): DshToolCallSnapshot {
+  const content = outputText === undefined
+    ? undefined
+    : [{ type: "content", content: { type: "text", text: outputText } }];
   return {
     id: "call-1",
     title: name,
     kind: "other",
     status: outputText === undefined ? "in_progress" : "completed",
     input: input as DshToolCallSnapshot["input"],
-    output: null,
+    output: content ? { content } : null,
     locations: [],
-    content:
-      outputText === undefined
-        ? undefined
-        : [{ type: "content", content: { type: "text", text: outputText } }],
+    content,
   };
 }
 
 function present(call: DshToolCallSnapshot): DshToolCallSnapshot {
-  return dshToolCallTransformer.toolCall!(call, { sessionId: "session-1" } as never) as DshToolCallSnapshot;
+  return dshToolCallTransformer.toolCall!(call, { sessionId: "session-1" });
 }
 
 it("shows bash as a shell row with its command, workdir and output", () => {
@@ -45,6 +45,7 @@ it("shows read and read_image as read rows", () => {
   assert.deepEqual(present(dshCall("read_image", { file_path: "/w/a.png" })).detail, {
     type: "read",
     filePath: "/w/a.png",
+    content: undefined,
   });
 });
 
@@ -87,6 +88,9 @@ it("leaves other tools, malformed input and real ACP kinds unchanged", () => {
   for (const call of [
     dshCall("job_output", { job_id: "j" }),
     dshCall("mcp__server__tool", { q: 1 }),
+    dshCall("edit", { file_path: "a" }),
+    dshCall("write", { file_path: "a" }),
+    dshCall("web_search", { queries: ["ok", 42] }),
     dshCall("bash", "not json"),
     dshCall("bash", { description: "no command" }),
     { ...dshCall("bash", { command: "ls" }), kind: "execute" },
@@ -97,9 +101,34 @@ it("leaves other tools, malformed input and real ACP kinds unchanged", () => {
   }
 });
 
-it("rebuilds the row from the merged snapshot when the result arrives", () => {
-  const started = dshCall("bash", { command: "echo hi" });
-  const finished = dshCall("bash", { command: "echo hi" }, "hi");
-  assert.equal(present(started).detail?.type, "shell");
-  assert.deepEqual(present(finished).detail, { type: "shell", command: "echo hi", cwd: undefined, output: "hi" });
+it.each(["__proto__", "constructor", "toString", "hasOwnProperty"])("passes through %s", (name) => {
+  const call = dshCall(name, {});
+  assert.equal(present(call), call);
+});
+
+it("reads the full result from rawOutput on Paseo 0.17.0 through 0.17.3", () => {
+  const text = "a".repeat(32_000) + " tail";
+  const call = dshCall("bash", { command: "cat note" }, text);
+  delete call.content;
+  assert.deepEqual(present(call).detail, { type: "shell", command: "cat note", cwd: undefined, output: text });
+});
+
+it("keeps raw results that have no lossless typed representation", () => {
+  const content: DshToolCallSnapshot["output"][] = [
+    { type: "content", content: { type: "text", text: "image follows" } },
+    { type: "content", content: { type: "image", mimeType: "image/png", data: "AA==" } },
+  ];
+  const calls: DshToolCallSnapshot[] = [
+    { ...dshCall("read_image", { file_path: "a.png" }), status: "completed", content, output: { content } },
+    dshCall("edit", { file_path: "a", old_string: "x", new_string: "" }, "Updated"),
+    dshCall("write", { file_path: "a", content: "" }, "Created"),
+    { ...dshCall("bash", { command: "ls" }, "a"), output: { extra: "metadata" } },
+  ];
+  for (const call of calls) assert.equal(present(call), call);
+});
+
+it("keeps all text blocks including replayed image placeholders", () => {
+  const content = ["one", "[image]"].map(text => ({ type: "content", content: { type: "text", text } }));
+  const call = { ...dshCall("read_image", { file_path: "a.png" }), content, output: { content } };
+  assert.deepEqual(present(call).detail, { type: "read", filePath: "a.png", content: "one\n[image]" });
 });

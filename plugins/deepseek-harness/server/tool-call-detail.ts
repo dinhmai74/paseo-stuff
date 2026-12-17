@@ -6,8 +6,8 @@ import type { ProviderToolCallDetail } from "@getpaseo/plugin/server/provider";
 
 type Fields = Readonly<Record<string, unknown>>;
 
-// Paseo 0.20 snapshots carry the call's ACP `content` and accept a `detail` row; the plugin's
-// minimum SDK types predate both. On an older Paseo, `detail` is ignored and the row stays as before.
+// Paseo accepts detail from 0.17.0 and exposes content from 0.17.4.
+// The minimum SDK predates both fields. Older row builders ignore detail.
 export type DshToolCallSnapshot = AcpToolCallSnapshot & {
   content?: unknown;
   detail?: ProviderToolCallDetail;
@@ -35,27 +35,23 @@ const DETAIL_BUILDERS: Readonly<
       offset: optionalNumber(input.offset),
       limit: optionalNumber(input.limit),
     })),
-  read_image: (input) =>
-    withString(input.file_path, (filePath) => ({ type: "read", filePath })),
-  write: (input) =>
-    withString(input.file_path, (filePath) => ({
-      type: "write",
-      filePath,
-      content: optionalString(input.content),
-    })),
-  edit: (input) =>
-    withString(input.file_path, (filePath) => ({
-      type: "edit",
-      filePath,
-      oldString: optionalString(input.old_string),
-      newString: optionalString(input.new_string),
-    })),
+  read_image: (input, text) =>
+    withString(input.file_path, (filePath) => ({ type: "read", filePath, content: text })),
+  write: ({ file_path, content }) => {
+    if (typeof content !== "string") return undefined;
+    return withString(file_path, (filePath) => ({ type: "write", filePath, content }));
+  },
+  edit: ({ file_path, old_string: oldString, new_string: newString }) => {
+    if (typeof oldString !== "string" || typeof newString !== "string") return undefined;
+    return withString(file_path, (filePath) => ({ type: "edit", filePath, oldString, newString }));
+  },
   grep: (input, text) => searchDetail("grep", input, text),
   glob: (input, text) => searchDetail("glob", input, text),
   web_search: (input, text) => {
-    const queries = Array.isArray(input.queries)
-      ? input.queries.filter((query): query is string => typeof query === "string")
-      : [];
+    const queries = input.queries;
+    if (!Array.isArray(queries) || !queries.every(query => typeof query === "string" && query.length > 0)) {
+      return undefined;
+    }
     return withString(queries.join(" | "), (query) => ({
       type: "search",
       query,
@@ -79,10 +75,22 @@ export function dshToolCallDetail(
   if (call.detail !== undefined || (call.kind !== undefined && call.kind !== "other")) {
     return undefined;
   }
-  const build = DETAIL_BUILDERS[call.name ?? call.title];
+  const name = call.name ?? call.title;
+  if (!Object.hasOwn(DETAIL_BUILDERS, name)) return undefined;
   const input = asFields(call.input);
-  if (build === undefined || input === undefined) return undefined;
-  return build(input, contentText(call.content));
+  if (!input) return undefined;
+
+  // Both the live adapter and v4 replay put the blocks in rawOutput.content.
+  // The standard row retains raw input/output. Prefer it when a typed row
+  // would discard an image, vendor data, or an edit/write confirmation.
+  const output = asFields(call.output);
+  if (call.output !== null && (!output || !Array.isArray(output.content) ||
+      Object.keys(output).length !== 1)) return undefined;
+  const blocks = output?.content ?? call.content;
+  const text = contentText(blocks);
+  if (blocks !== undefined && text === undefined) return undefined;
+  if (text !== undefined && (name === "edit" || name === "write")) return undefined;
+  return DETAIL_BUILDERS[name](input, text);
 }
 
 export const dshToolCallTransformer: AcpTransformer = {
@@ -107,15 +115,18 @@ function searchDetail(
 }
 
 function contentText(content: unknown): string | undefined {
-  if (!Array.isArray(content)) return undefined;
-  const parts = content.flatMap((block) => {
+  if (!Array.isArray(content) || content.length === 0) return undefined;
+  const parts: string[] = [];
+  for (const block of content) {
     const outer = asFields(block);
     const inner = asFields(outer?.content);
-    return outer?.type === "content" && inner?.type === "text" && typeof inner.text === "string"
-      ? [inner.text]
-      : [];
-  });
-  return parts.length > 0 ? parts.join("\n") : undefined;
+    if (outer?.type !== "content" || inner?.type !== "text" || typeof inner.text !== "string" ||
+        Object.keys(outer).length !== 2 || Object.keys(inner).length !== 2) {
+      return undefined;
+    }
+    parts.push(inner.text);
+  }
+  return parts.join("\n");
 }
 
 function asFields(value: unknown): Fields | undefined {

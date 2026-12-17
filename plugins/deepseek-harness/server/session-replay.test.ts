@@ -45,7 +45,7 @@ const imageBlock = (hash = imageHash) => ({
 async function writeImageAttachment(bytes = imageBytes): Promise<string> {
   const hash = createHash("sha256").update(bytes).digest("hex");
   const directory = join(home, "attachments", "v1", "objects", hash.slice(0, 2));
-  await mkdir(directory, { recursive: true });
+  await mkdir(directory, { recursive: true, mode: 0o700 });
   const path = join(directory, hash);
   await writeFile(path, bytes);
   return path;
@@ -159,7 +159,7 @@ describe("DSH v4 transcript replay", () => {
     ]);
     expect(updates[0].content.text).toBe("Read the synthetic note.");
     expect(updates[1].messageId).not.toBe(updates[2].messageId);
-    expect(updates[3]).toMatchObject({ toolCallId: "tool-1", rawInput: { path: "note.txt" } });
+    expect(updates[3]).toMatchObject({ toolCallId: "tool-1", rawInput: { file_path: "note.txt" } });
     expect(updates[4]).toMatchObject({ toolCallId: "tool-1", status: "completed", rawOutput: { content: [{ content: { text: "Synthetic note: violet-4817." } }] } });
     expect(updates[5].content.text).toBe("The note says violet-4817.");
     expect(await result()).toEqual({ frames });

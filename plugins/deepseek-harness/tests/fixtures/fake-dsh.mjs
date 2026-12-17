@@ -256,6 +256,17 @@ function finishPrompt(requestId, sessionId, text, prompt) {
   const session = sessionFor(sessionId);
   sendUsage(sessionId);
 
+  if (text === "read note") {
+    // dsh-acp sends the tool name only as the title, then just the ID and result.
+    update(sessionId, {
+      sessionUpdate: "tool_call", toolCallId: "tool-1", title: "read", kind: "other",
+      status: "in_progress", rawInput: { file_path: "note.txt" },
+    });
+    update(sessionId, {
+      sessionUpdate: "tool_call_update", toolCallId: "tool-1", status: "completed",
+      content: [{ type: "content", content: { type: "text", text: "Synthetic note: violet-4817." } }],
+    });
+  }
   if (text.includes("tool")) {
     update(sessionId, {
       sessionUpdate: "tool_call",

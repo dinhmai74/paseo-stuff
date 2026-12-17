@@ -48,6 +48,14 @@ the model offers it.
 - Keeps complete raw tool output. The adapter maps an ACP tool update whose
   output is represented by typed content blocks, but has no rawOutput, to
   rawOutput: { content: ... } without flattening or truncating it.
+- On Paseo 0.17.0 and later, live and replayed DSH calls can show shell
+  commands, file paths, searches and fetched URLs in native tool rows.
+  Paseo 0.17.0–0.17.3 reads the result through the adapter's raw output.
+  Edit and write rows can show proposed changes while running. When the
+  result includes a confirmation, the row switches to raw input and output
+  so the confirmation remains available. Mixed text and image results also
+  keep the raw row. Replay shows image previews separately. Unknown tools
+  and earlier Paseo versions keep Paseo's standard presentation.
 
 ## Install prerequisites
 

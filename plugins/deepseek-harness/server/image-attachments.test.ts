@@ -30,7 +30,7 @@ afterEach(async () => {
 
 async function writeAttachment(bytes = imageBytes): Promise<string> {
   const directory = join(home, "attachments", "v1", "objects", hash.slice(0, 2));
-  await mkdir(directory, { recursive: true });
+  await mkdir(directory, { recursive: true, mode: 0o700 });
   const path = join(directory, hash);
   await writeFile(path, bytes);
   return path;
