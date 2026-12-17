@@ -11,7 +11,7 @@ patched Paseo app is required.
 
 *Real hosted Paseo web-client capture using synthetic prompts and a `/tmp` workspace. The model picker is closed because Paseo displays the opaque ACP route ID when it is open. [Screenshot provenance](https://github.com/geoqiao/paseo-stuff/blob/main/plugins/deepseek-harness/docs/screenshots.md).*
 
-[Install](#install-prerequisites) · [Compatibility](#acp-compatibility-and-limitations) · [Verification](https://github.com/geoqiao/paseo-stuff/blob/main/plugins/deepseek-harness/docs/verification.md) · [Code review](https://github.com/geoqiao/paseo-stuff/blob/main/plugins/deepseek-harness/docs/code-review.md)
+[DSH setup](#install-prerequisites) · [Plugin install](#paseo-installation) · [Compatibility](#acp-compatibility-and-limitations) · [Verification](https://github.com/geoqiao/paseo-stuff/blob/main/plugins/deepseek-harness/docs/verification.md) · [Code review](https://github.com/geoqiao/paseo-stuff/blob/main/plugins/deepseek-harness/docs/code-review.md)
 
 > [!IMPORTANT]
 > **Requirements:** Paseo 0.11.0 or later (tested Paseo versions are listed
@@ -26,9 +26,7 @@ patched Paseo app is required.
 > On Paseo 0.8 to 0.10, install beta.12 instead:
 > `paseo plugin add geoqiao/paseo-stuff:plugins/deepseek-harness --ref deepseek-harness-v0.1.0-beta.12`.
 
-**Beta.23** fixes the reasoning picker for custom DSH models on Paseo 0.18.1.
-The picker shows each model's own choices, including **Provider default** when
-the model offers it.
+See the [changelog](CHANGELOG.md) for release notes.
 
 ## What it does
 
@@ -59,11 +57,10 @@ the model offers it.
 ## Install prerequisites
 
 Install a verified official DSH version **on the daemon machine**, then check
-that the daemon can find the executable on its PATH. The npm `latest` tag
-resolves to the verified `0.2.2-rc.5`. The `next` tag resolves to `0.3.0-rc.1`,
-which has not been verified with this plugin. Use Node.js **24.9.0 or newer** to install and
-run that CLI, including the executable selected by the daemon's `PATH` or
-provider command override:
+that the daemon can find the executable on its PATH. The example pins DSH
+`0.2.2-rc.5`, tested on Paseo 0.16.2. Use Node.js **24.9.0 or newer** to
+install and run that CLI. See the [verification record](docs/verification.md)
+for newer combinations, including DSH `0.3.0-rc.3` on Paseo 0.21.5.
 
 ~~~sh
 npm install -g --ignore-scripts @deepseek-ai/dsh@0.2.2-rc.5
@@ -130,6 +127,61 @@ The daemon reuses successful version and image configuration probes for up to
 or home/profile configuration stamp triggers a fresh probe. Custom launch flags,
 unresolved commands and Windows command scripts are probed on each launch.
 
+## Paseo installation
+
+Review this trusted, unsandboxed plugin and install it on the intended daemon.
+On Paseo 0.11 or later, the reviewed [registry](https://paseo.sh/plugins/geoqiao/deepseek-harness) entry
+`geoqiao/deepseek-harness` installs the pinned npm package:
+
+~~~sh
+paseo plugin add geoqiao/deepseek-harness --host <your-host>
+paseo plugin ls --host <your-host>
+~~~
+
+To install the published npm package directly, run:
+
+~~~sh
+paseo plugin add npm:paseo-deepseek-harness --host <your-host>
+paseo plugin ls --host <your-host>
+~~~
+
+Paseo installs this package's runtime dependencies. The package omits the Git
+source build because that build runs `npm ci` and `npm run check`, which require
+the lockfile, tests and development dependencies; those are not included in the
+npm package. The `paseo-plugin.json` in the Git source retains those build steps.
+
+To install the pinned Git prerelease instead, run:
+
+~~~sh
+paseo plugin add git:geoqiao/paseo-stuff:plugins/deepseek-harness --ref deepseek-harness-v0.1.0-beta.26 --host <your-host>
+paseo plugin ls --host <your-host>
+~~~
+
+Paseo 0.11 reads a bare `owner/name` source as a registry ID, so the `git:`
+prefix is required. If the registry install fails with "npm artifact changed
+since review", the daemon's npm uses a registry mirror; see
+[the fix](https://github.com/geoqiao/paseo-stuff#registry-mirrors-and-artifact-verification).
+
+Select **DeepSeek Harness** when creating an agent in Paseo. Model and thinking
+choices come from the installed DSH profile. Plugins and DSH tools are trusted,
+unsandboxed code; file permissions do not hide credentials from tools running
+as your OS user. This adapter does not add a security sandbox.
+
+The source manifest requires `>=0.11.0`, the first release whose SDK supplies
+the resolved launch, the process helpers, provider `status()` and usage
+sources. Under Paseo's requirements contract, a minimum-only range admits
+0.11.0 and every later release, including prereleases and future breaking
+releases.
+
+Do not restart the daemon for this plugin. Follow Paseo's
+global plugin-enable and per-installation
+enable/disable rules; an existing disabled installation should remain
+disabled unless the user explicitly enables it.
+
+For local development, run the checks below and install this plugin directory
+by its absolute path. Existing Git installations do not switch sources or pinned
+tags automatically.
+
 ## ACP compatibility and limitations
 
 DSH advertises session/resume but not ACP's older top-level loadSession
@@ -169,7 +221,7 @@ no custom persona or provider preset, and no permission-policy override.
 Activity or another Paseo client may choose how to preview a complete tool
 result; this provider does not truncate it.
 
-The native Paseo timeline works without another plugin. Optional
+The native Paseo timeline is the default. The retired
 [Readable Agent Activity](https://github.com/geoqiao/paseo-stuff/tree/main/plugins/agent-activity)
 adds bounded readable previews; **that separate renderer** requires the Full chat display.
 
@@ -262,78 +314,6 @@ attachments appear as short text placeholders. Paseo renders user-message
 text without markdown, so an image the user pasted is shown immediately after
 that message rather than inside its bubble.
 
-## Paseo installation
-
-Review this trusted, unsandboxed plugin and install it on the intended daemon.
-On Paseo 0.11 or later, the reviewed [registry](https://paseo.sh/plugins) entry
-`geoqiao/deepseek-harness` installs the pinned npm package:
-
-~~~sh
-paseo plugin add geoqiao/deepseek-harness --host <your-host>
-paseo plugin ls --host <your-host>
-~~~
-
-To install the published npm package directly, run:
-
-~~~sh
-paseo plugin add paseo-deepseek-harness --host <your-host>
-paseo plugin ls --host <your-host>
-~~~
-
-Paseo installs this package's runtime dependencies. The package omits the Git
-source build because that build runs `npm ci` and `npm run check`, which require
-the lockfile, tests and development dependencies; those are not included in the
-npm package. The `paseo-plugin.json` in the Git source retains those build steps.
-
-To install the pinned Git prerelease instead, run:
-
-~~~sh
-paseo plugin add git:geoqiao/paseo-stuff:plugins/deepseek-harness --ref deepseek-harness-v0.1.0-beta.26 --host <your-host>
-paseo plugin ls --host <your-host>
-~~~
-
-Paseo 0.11 reads a bare `owner/name` source as a registry ID, so the `git:`
-prefix is required. If the registry install fails with "npm artifact changed
-since review", the daemon's npm uses a registry mirror; see
-[the fix](https://github.com/geoqiao/paseo-stuff#if-a-registry-install-fails-with-npm-artifact-changed-since-review).
-
-Select **DeepSeek Harness** when creating an agent in Paseo. Model and thinking
-choices come from the installed DSH profile. Plugins and DSH tools are trusted,
-unsandboxed code; file permissions do not hide credentials from tools running
-as your OS user. This adapter does not add a security sandbox.
-
-The source manifest requires `>=0.11.0`, the first release whose SDK supplies
-the resolved launch, the process helpers, provider `status()` and usage
-sources. Under Paseo's requirements contract, a minimum-only range admits
-0.11.0 and every later release, including prereleases and future breaking
-releases. For beta.26, typecheck, lint and all 350 tests pass with the pinned
-0.11.4 SDK and the no-save 0.16.2 and 0.21.5 SDKs. Isolated Paseo 0.21.5
-daemons with official DSH 0.2.2-rc.5 and 0.3.0-rc.3 retained file confirmations
-and image results across reloads with a loopback model. Fresh provider
-processes replayed both sessions. DSH 0.2.2-rc.5 rejects
-duplicate session IDs across projects before the plugin can display their
-history. The beta.24 package passed new-session
-and reload checks with system instructions on an isolated macOS Paseo 0.16.2
-daemon and official DSH 0.2.2-rc.5, using a loopback model stub.
-The production provider factory also passes no-inference checks against official
-DSH 0.2.2-rc.5 on Node 24.18.0 with SDK 0.16.2, including persistence reopen in a
-fresh process after an official batched append of synthetic text and Team-mode records. Real model turns ran on macOS daemons 0.11.4, 0.12.0-beta.2,
-0.13.0, 0.13.2 and 0.14.0; the newest real-turn check used DSH 0.2.1-rc.5.
-The beta.19 tarball also loads as running on an isolated 0.15.3 daemon, with
-provider diagnostic Ready and model/reasoning discovery passing without model
-calls. Text/tool history recovery was subsequently checked on the macOS 0.15.3
-desktop after a plugin reload, without a new model prompt. Other 0.15.3 UI flows
-and real model turns remain untested. Windows automated tests and isolated
-daemon smoke checks pass in CI; manual Windows and native mobile UI remain untested.
-Do not restart the daemon for this plugin. Follow Paseo's
-global plugin-enable and per-installation
-enable/disable rules; an existing disabled installation should remain
-disabled unless the user explicitly enables it.
-
-For local development, run the checks below and install this plugin directory
-by its absolute path. Existing Git installations do not switch sources or pinned
-tags automatically.
-
 ## Development and test entry point
 
 The production entry is index.server.ts. The reusable server-side factory is
@@ -375,6 +355,26 @@ not part of the automated fixture.
 Automated checks use `npm run typecheck`, `npm run lint` and `npm test`.
 The [verification record](https://github.com/geoqiao/paseo-stuff/blob/main/plugins/deepseek-harness/docs/verification.md) distinguishes fake-peer protocol
 tests, real official-API calls, actual daemon integration and untested clients.
+
+For beta.26, typecheck, lint and all 350 tests pass with the pinned
+0.11.4 SDK and the no-save 0.16.2 and 0.21.5 SDKs. Isolated Paseo 0.21.5
+daemons with official DSH 0.2.2-rc.5 and 0.3.0-rc.3 retained file confirmations
+and image results across reloads with a loopback model. Fresh provider
+processes replayed both sessions. DSH 0.2.2-rc.5 rejects
+duplicate session IDs across projects before the plugin can display their
+history. The beta.24 package passed new-session
+and reload checks with system instructions on an isolated macOS Paseo 0.16.2
+daemon and official DSH 0.2.2-rc.5, using a loopback model stub.
+The production provider factory also passes no-inference checks against official
+DSH 0.2.2-rc.5 on Node 24.18.0 with SDK 0.16.2, including persistence reopen in a
+fresh process after an official batched append of synthetic text and Team-mode records. Real model turns ran on macOS daemons 0.11.4, 0.12.0-beta.2,
+0.13.0, 0.13.2 and 0.14.0; the newest real-turn check used DSH 0.2.1-rc.5.
+The beta.19 tarball also loads as running on an isolated 0.15.3 daemon, with
+provider diagnostic Ready and model/reasoning discovery passing without model
+calls. Text/tool history recovery was subsequently checked on the macOS 0.15.3
+desktop after a plugin reload, without a new model prompt. Other 0.15.3 UI flows
+and real model turns remain untested. Windows automated tests and isolated
+daemon smoke checks pass in CI; manual Windows and native mobile UI remain untested.
 
 A separate live check in the parent workspace exercised this production
 provider factory through the public Paseo SDK and the official DSH ACP peer.
@@ -449,7 +449,7 @@ private session contents are not stored in the repository.
 ## Community catalog
 
 The original paseo.cafe [PR #87](https://github.com/paseo-cafe/paseo-cafe/pull/87)
-was merged. Migration to this monorepo is a separate registry change that retains
+was merged. The [migration to this monorepo](https://github.com/geoqiao/paseo-stuff/blob/main/MIGRATION.md#historical-moves) retained
 the existing `deepseek-harness` catalog ID. The entry uses the
 `provider` category and flags prerequisites, beta compatibility, safety,
 persistence semantics, unsupported surfaces and verification limits. Its source
@@ -460,3 +460,8 @@ and acceptance into the community catalog are separate actions.
 
 MIT. DeepSeek Harness and its official packages remain under their own
 licenses.
+
+## Thanks
+
+Thanks to everyone who contributed to DeepSeek Harness or reported an issue.
+[Contributors & Thanks](https://github.com/geoqiao/paseo-stuff#contributors--thanks)
