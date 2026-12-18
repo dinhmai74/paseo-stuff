@@ -1,4 +1,32 @@
 const REDACTED = "[redacted]";
+const COMMAND_SETTING = "agents.providers.deepseek-harness.command";
+export const ACP_PROFILE_HELP =
+  "Check the Paseo command override (" + COMMAND_SETTING +
+  "). Use the absolute path to dsh with --profile acp, then reload Paseo. " +
+  "If it still fails, run dsh --profile acp --dump-config on the daemon machine to check the profile configuration.";
+
+export const DSH_PATH_HELP =
+  "On the daemon machine, check the DSH installation with command -v dsh (where.exe dsh on Windows). " +
+  "If installed outside the daemon's PATH, set " + COMMAND_SETTING +
+  " in Paseo's config.json to [\"/absolute/path/to/dsh\", \"--profile\", \"acp\"] and reload Paseo.";
+
+export function startupHelp(diagnostic: string): string {
+  // Paseo's Windows launcher can report a missing executable as a cmd.exe
+  // exit with this message instead of reporting a spawn ENOENT.
+  const missingCommand = /^[ \t]*'([^'\r\n]+)' is not recognized as an internal or external command\b/im
+    .exec(diagnostic)?.[1];
+  if ((missingCommand && /^node(?:\.exe)?$/i.test(missingCommand)) ||
+      /\bnode(?:\.js)?\b.*(?:requires?|version|unsupported|not found|no such file)|(?:requires?|unsupported).*\bnode(?:\.js)?\b/i.test(diagnostic)) {
+    return "Run node --version on the daemon machine and put a Node.js version supported by your DSH release on the launch PATH (24.9.0+ for DSH 0.2.2-rc.5).";
+  }
+  return missingCommand ? DSH_PATH_HELP : ACP_PROFILE_HELP;
+}
+
+export function withInitializeHelp(message: string): string {
+  return message.includes("ACP provider deepseek-harness did not initialize")
+    ? message + ". " + ACP_PROFILE_HELP
+    : message;
+}
 const ANSI_ESCAPE = new RegExp(String.fromCharCode(27) + "\\[[0-?]*[ -/]*[@-~]", "g");
 const FIELD = /(?<![\w.-])(?:["'])([\w.-]+)["'][ \t]*[:=][ \t]*|(?<![\w.-])([\w.-]+(?:[ \t]+key)?)[ \t]*[:=][ \t]*/gi;
 

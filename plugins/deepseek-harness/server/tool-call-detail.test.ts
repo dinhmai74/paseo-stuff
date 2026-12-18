@@ -15,7 +15,7 @@ function dshCall(name: string, input: unknown, outputText?: string): DshToolCall
     id: "call-1",
     title: name,
     kind: "other",
-    status: outputText === undefined ? "in_progress" : "completed",
+    status: "completed",
     input: input as DshToolCallSnapshot["input"],
     output: content ? { content } : null,
     locations: [],
@@ -50,6 +50,7 @@ it.each([
   { name: "read_image", input: { file_path: "a.png" }, text: "image follows" },
 ])("keeps $name raw from start through completion so Paseo can merge its result", ({ name, input, text }) => {
   const start = dshCall(name, input);
+  start.status = "in_progress";
   const content: DshToolCallSnapshot["output"][] = [{ type: "content", content: { type: "text", text } }];
   if (name === "read_image") {
     content.push({ type: "content", content: { type: "image", mimeType: "image/png", data: "AA==" } });
@@ -115,6 +116,14 @@ it("reads the full result from rawOutput on Paseo 0.17.0 through 0.17.3", () => 
 it("keeps raw results with vendor metadata", () => {
   const call = { ...dshCall("bash", { command: "ls" }, "a"), output: { extra: "metadata" } };
   assert.equal(present(call), call);
+});
+
+it("leaves running calls raw so a mixed result can replace them", () => {
+  const start: DshToolCallSnapshot = { ...dshCall("read", { file_path: "image.png" }), status: "in_progress" };
+  const content = [{ type: "content", content: { type: "image", mimeType: "image/png", data: "AA==" } }];
+  const live: DshToolCallSnapshot = { ...start, status: "completed", content, output: { content } };
+  const replay = { ...live, output: { content: [{ type: "content", content: { type: "text", text: "[image]" } }], imageCount: 1 } };
+  for (const call of [start, live, replay]) assert.equal(present(call), call);
 });
 
 it("keeps image descriptions and placeholders together during replay", () => {

@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import fc from "fast-check";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { writeReplayFixture } from "../tests/replay-fixture";
 import type {
   AcpStream,
@@ -71,6 +72,66 @@ async function readMessage(
   }
   return result.value;
 }
+
+it("keeps live tool image data and emits the same preview surface as replay", async () => {
+  const home = await mkdtemp(join(tmpdir(), "dsh-live-image-"));
+  vi.stubEnv(process.platform === "win32" ? "USERPROFILE" : "HOME", home);
+  const transport = memoryTransport();
+  const { managed, reader } = await handshake(transport, {});
+  const data = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jX1cAAAAASUVORK5CYII=";
+  const content = [
+    { type: "content", content: { type: "text", text: "Rendered chart" } },
+    { type: "content", content: { type: "image", mimeType: "image/png", data } },
+    { type: "content", content: { type: "image", mimeType: "image/png", data: "corrupt" } },
+  ];
+  try {
+    transport.input.enqueue(frame({
+      jsonrpc: "2.0", method: "session/update", params: {
+        sessionId: "native-1", update: {
+          sessionUpdate: "tool_call_update", toolCallId: "chart", status: "completed", content,
+        },
+      },
+    }));
+    const nextFrame = frame({ jsonrpc: "2.0", id: 2, result: {} });
+    transport.input.enqueue(nextFrame);
+    expect(await readMessage(reader)).toMatchObject({ params: { update: { rawOutput: { content } } } });
+    const preview = await readMessage(reader) as any;
+    expect(preview.params.update).toMatchObject({
+      sessionUpdate: "agent_message_chunk", messageId: "replay:tool-image:chart:0", content: { type: "text" },
+    });
+    const uri = /!\[Image\]\((file:\/\/\/[^)]+)\)/.exec(preview.params.update.content.text)?.[1];
+    expect(uri).toBeDefined();
+    expect(await readFile(fileURLToPath(uri!))).toEqual(Buffer.from(data, "base64"));
+    expect(await readMessage(reader)).toMatchObject({ params: { update: {
+      messageId: "replay:tool-image:chart:1", content: { text: "[image output unavailable]" },
+    } } });
+    expect(await readMessage(reader)).toEqual(nextFrame);
+  } finally {
+    await managed.close();
+    vi.unstubAllEnvs();
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+it("adds profile guidance to an initialize error while retaining its code and redacting its data", async () => {
+  const transport = memoryTransport();
+  const managed = createAcpCompatibilityStream(
+    transport.source, transport.owner, undefined, undefined, undefined, () => "startup guidance",
+  );
+  const writer = managed.writable.getWriter();
+  const reader = managed.readable.getReader();
+  try {
+    await writer.write(frame({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: 1 } }));
+    transport.input.enqueue(frame({
+      jsonrpc: "2.0", id: 1, error: { code: -32000, message: "Bad profile config", data: { token: "private" } },
+    }));
+    expect(await readMessage(reader)).toMatchObject({
+      error: { code: -32000, message: expect.stringMatching(/Bad profile config.*--dump-config/), data: { token: "[redacted]" } },
+    });
+  } finally {
+    await managed.close();
+  }
+});
 
 async function handshake(
   transport: MemoryTransport,

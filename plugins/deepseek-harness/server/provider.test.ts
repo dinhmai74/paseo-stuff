@@ -343,7 +343,7 @@ describe.sequential("DeepSeek Harness provider", () => {
         event.type === "timeline.item" && event.item.type === "tool_call" ? [event.item] : []);
       const live = toolRows(collector.events);
       expect(live).toMatchObject([
-        { ...row, status: "running", detail },
+        { ...row, status: "running", detail: { type: "unknown", input: { file_path: "note.txt" }, output: null } },
         { ...row, status: "completed", detail: { ...detail, ...result } },
       ]);
       await writeReplayFixture(initial.config.env!.DSH_HOME, nativeId, cwdA);
@@ -1408,9 +1408,33 @@ describe.sequential("DeepSeek Harness provider", () => {
       const provider = createDeepSeekHarnessProvider({ startupTimeoutMs: 150 });
       const started = Date.now();
       await expect(provider.connect(connectRequest())).rejects.toThrow(
-        /did not initialize|timed out|ACP transport/,
+        /did not initialize.*--profile acp/,
       );
       expect(Date.now() - started).toBeLessThan(3_000);
+    });
+  });
+
+  it.each([{ args: [] }, { args: ["--profile", "tui"] }])("guides a launch without an ACP handshake ($args)", async ({ args }) => {
+    const provider = createDeepSeekHarnessProvider();
+    const launch = { ...testLaunch(), args: [fakeDsh, ...args] };
+    await expect(provider.connect({ ...connectRequest(), launch })).rejects.toThrow(
+      /--profile acp.*--dump-config/,
+    );
+  });
+
+  it.each([
+    ["Error: profile acp is missing from the DSH installation", "--dump-config"],
+    ["DeepSeek Harness requires Node.js >=24.9.0. Current version: 22.19.0", "node --version"],
+    ["'dsh' is not recognized as an internal or external command,\r\noperable program or batch file.", "daemon's PATH"],
+    ["'node' is not recognized as an internal or external command,\r\noperable program or batch file.", "node --version"],
+  ])("diagnoses a failed version probe in status and connect (%s)", async (error, hint) => {
+    await withEnvironment({ DSH_FAKE_VERSION_ERROR: error }, async () => {
+      const provider = createDeepSeekHarnessProvider();
+      const status = await provider.status?.({ launch: testLaunch() });
+      expect(status?.available).toBe(false);
+      expect(status?.diagnostic).toContain(error);
+      expect(status?.diagnostic).toContain(hint);
+      await expect(provider.connect(connectRequest())).rejects.toThrow(hint);
     });
   });
 
@@ -1438,6 +1462,9 @@ describe.sequential("DeepSeek Harness provider", () => {
     const missing = await provider.status?.({ launch: testLaunch("/missing/dsh") });
     expect(missing?.available).toBe(false);
     expect(missing?.diagnostic).toContain("could not start executable /missing/dsh");
+    const missingPath = await provider.status?.({ launch: { command: "dsh", args: ["--profile", "acp"], env: { PATH: join(testRoot, "missing-bin") } } });
+    expect(missingPath).toMatchObject({ available: false, diagnostic: expect.stringContaining("daemon's PATH") });
+    expect(missingPath?.diagnostic).toContain('["/absolute/path/to/dsh", "--profile", "acp"]');
     await expect(provider.status?.({})).resolves.toEqual({
       available: false,
       diagnostic: expect.stringContaining("requires Paseo 0.11"),

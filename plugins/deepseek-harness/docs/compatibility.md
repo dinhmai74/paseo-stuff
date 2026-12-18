@@ -62,7 +62,18 @@ operation or source references; their payload can be any JSON value. Unknown
 required events and unknown content blocks still prevent replay. Image replay uses
 Paseo 0.16.2's cross-platform PNG, JPEG, GIF and WebP preview formats. Missing
 source files, unsupported formats and preview failures leave text placeholders
-while preserving the transcript. The daemon user's private cache holds up to
+while preserving the transcript. Live ACP raster tool results use the same
+separate preview surface and private cache as replay. The live preview needs
+image bytes from ACP, and replay needs a valid attachment reference and source
+file. Both preserve the result text when a preview is unavailable. A failed
+call keeps the full recorded result text within the replay limits. Replay also
+shows a distinct `tool/result.data.error.reason` if present. Official ACP sends
+the failure flag and model-facing blocks, so a reason stored only in this v4
+field is available during replay only. Older logs with neither failure text
+nor an extra reason can show only the failure status. Tool-private metadata,
+such as a native DSH diff, is outside the official ACP presentation.
+
+The daemon user's private cache holds up to
 8 MiB per image, 64 MiB and 128 files. New cache entries trigger expiry after seven
 days of inactivity and evict the least recently used previews when space is
 needed. Synthetic catalog coverage and a macOS 0.15.3 desktop reload are recorded

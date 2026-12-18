@@ -84,62 +84,85 @@ export async function materializeDshImage(
     const { bytes, entry } = await readImageFile(source, signal);
     if (createHash("sha256").update(bytes).digest("hex") !== attachment.hash ||
       !format.matches(bytes)) return null;
-    signal.throwIfAborted();
-    const cacheHome = await (directories.home ??= checkedHome(homedir(), signal));
-    signal.throwIfAborted();
-    if (relative(cacheHome, await realpath(cacheHome)) !== "") return null;
-    const cache = join(cacheHome, CACHE_DIRECTORY);
-    signal.throwIfAborted();
-    await mkdir(cache, { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== "EEXIST") throw error;
-    });
-    await checkDirectory(cache, signal, true);
-    signal.throwIfAborted();
-    if (relative(cache, await realpath(cache)) !== "") return null;
-    const target = join(cache, filename);
-    const rememberPreview = async () => {
-      if (directories.previews) {
-        const preview = await lstat(target, { bigint: true }).catch(() => undefined);
-        if (preview?.isFile()) directories.previews.set(filename, { path: target, preview, source: entry });
-      }
-    };
-    const release = await lockCache(cache, signal);
-    try {
-      signal.throwIfAborted();
-      // A concurrent replay may have published it while we validated the source.
-      const existing = await readImageFile(target, signal, true).catch(() => null);
-      signal.throwIfAborted();
-      if (!sameFile(entry, await lstat(source, { bigint: true }))) return null;
-      signal.throwIfAborted();
-      if (existing?.bytes.equals(bytes)) {
-        const now = new Date();
-        await utimes(target, now, now);
-        await rememberPreview();
-        signal.throwIfAborted();
-        return target;
-      }
-      if (!await makeCacheRoom(cache, target, bytes.length, pinned, signal)) return null;
-      const staging = join(cache, ".preview.tmp");
-      try {
-        signal.throwIfAborted();
-        await writeFile(staging, bytes, { flag: "wx", mode: 0o600, signal });
-        signal.throwIfAborted();
-        await rename(staging, target);
-        await rememberPreview();
-        if (signal.aborted) {
-          await unlink(target);
-          return null;
-        }
-        return target;
-      } finally {
-        await rm(staging, { force: true }).catch(() => undefined);
-      }
-    } finally {
-      await release();
-    }
+    return await cacheImage(bytes, filename, signal, pinned, directories, { path: source, entry });
   } catch {
     // Attachment and cache failures must never discard the text transcript.
     return null;
+  }
+}
+
+/** Materialize a bounded ACP raster block in the same private cache used by history. */
+export async function materializeAcpImage(
+  mediaType: string, data: string, signal: AbortSignal, pinned: ReadonlySet<string>,
+): Promise<string | null> {
+  const format = IMAGE_FORMATS.get(mediaType);
+  if (!format || data.length > Math.ceil(MAX_IMAGE_BYTES / 3) * 4 || signal.aborted) return null;
+  const bytes = Buffer.from(data, "base64");
+  if (bytes.length > MAX_IMAGE_BYTES || bytes.toString("base64") !== data || !format.matches(bytes)) return null;
+  try {
+    const hash = createHash("sha256").update(bytes).digest("hex");
+    return await cacheImage(bytes, `${hash}.${format.extension}`, signal, pinned, {});
+  } catch {
+    return null;
+  }
+}
+
+async function cacheImage(
+  bytes: Buffer, filename: string, signal: AbortSignal, pinned: ReadonlySet<string>,
+  directories: ImageReplayDirectories, source?: { path: string; entry: BigIntStats },
+): Promise<string | null> {
+  signal.throwIfAborted();
+  const cacheHome = await (directories.home ??= checkedHome(homedir(), signal));
+  signal.throwIfAborted();
+  if (relative(cacheHome, await realpath(cacheHome)) !== "") return null;
+  const cache = join(cacheHome, CACHE_DIRECTORY);
+  signal.throwIfAborted();
+  await mkdir(cache, { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "EEXIST") throw error;
+  });
+  await checkDirectory(cache, signal, true);
+  signal.throwIfAborted();
+  if (relative(cache, await realpath(cache)) !== "") return null;
+  const target = join(cache, filename);
+  const rememberPreview = async () => {
+    if (source && directories.previews) {
+      const preview = await lstat(target, { bigint: true }).catch(() => undefined);
+      if (preview?.isFile()) directories.previews.set(filename, { path: target, preview, source: source.entry });
+    }
+  };
+  const release = await lockCache(cache, signal);
+  try {
+    signal.throwIfAborted();
+    // A concurrent replay may have published it while we validated the source.
+    const existing = await readImageFile(target, signal, true).catch(() => null);
+    signal.throwIfAborted();
+    if (source && !sameFile(source.entry, await lstat(source.path, { bigint: true }))) return null;
+    signal.throwIfAborted();
+    if (existing?.bytes.equals(bytes)) {
+      const now = new Date();
+      await utimes(target, now, now);
+      await rememberPreview();
+      signal.throwIfAborted();
+      return target;
+    }
+    if (!await makeCacheRoom(cache, target, bytes.length, pinned, signal)) return null;
+    const staging = join(cache, ".preview.tmp");
+    try {
+      signal.throwIfAborted();
+      await writeFile(staging, bytes, { flag: "wx", mode: 0o600, signal });
+      signal.throwIfAborted();
+      await rename(staging, target);
+      await rememberPreview();
+      if (signal.aborted) {
+        await unlink(target);
+        return null;
+      }
+      return target;
+    } finally {
+      await rm(staging, { force: true }).catch(() => undefined);
+    }
+  } finally {
+    await release();
   }
 }
 
@@ -312,6 +335,10 @@ async function makeCacheRoom(
 /** Markdown image that Paseo's chat renderer loads through its file API. */
 export function dshImageMarkdown(path: string): string {
   return `\n\n![Image](${fileUri(path)})\n\n`;
+}
+
+export function toolImageMessageId(callId: string, index: number): string {
+  return `replay:tool-image:${callId}:${index}`;
 }
 
 export function fileUri(path: string): string {

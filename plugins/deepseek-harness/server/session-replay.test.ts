@@ -11,6 +11,7 @@ import { appendCompactionFixture, writeReplayFixture } from "../tests/replay-fix
 import { resolveDshHome } from "./dsh-home";
 import { materializeDshImage } from "./image-attachments";
 import { buildSessionReplay } from "./session-replay";
+import { dshToolCallDetail, type DshToolCallSnapshot } from "./tool-call-detail";
 
 vi.mock("./image-attachments", { spy: true });
 vi.mock("node:fs/promises", { spy: true });
@@ -163,6 +164,54 @@ describe("DSH v4 transcript replay", () => {
     expect(updates[4]).toMatchObject({ toolCallId: "tool-1", status: "completed", rawOutput: { content: [{ content: { text: "Synthetic note: violet-4817." } }] } });
     expect(updates[5].content.text).toBe("The note says violet-4817.");
     expect(await result()).toEqual({ frames });
+  });
+
+  it.each([
+    ["bash", { command: "cat note" }, "shell"], ["read", { file_path: "note.txt" }, "read"],
+    ["grep", { pattern: "needle" }, "search"], ["glob", { pattern: "*.txt" }, "search"],
+    ["web_search", { queries: ["needle"] }, "search"], ["web_fetch", { url: "https://example.com" }, "fetch"],
+    ["write", { file_path: "note.txt", content: "new" }, undefined],
+    ["edit", { file_path: "note.txt", old_string: "old", new_string: "new" }, undefined],
+    ["read_image", { file_path: "missing.png" }, undefined], ["mcp__test__tool", { query: "needle" }, undefined],
+  ] as const)("preserves %s input, failure text and the full result tail in v4", async (name, input, detailType) => {
+    const text = "Tool failure\n" + "x".repeat(30_000) + "\nresult tail";
+    await writeReplayFixture(home, undefined, undefined, (rows) => {
+      Object.assign(rows[4].data, { name, arguments: JSON.stringify(input) });
+      Object.assign(rows[5].data.message, { content: [{ type: "text", text }], isError: true });
+    });
+    const updates = (await replay()).map((frame) => (frame as any).params.update);
+    const [, result] = updates.filter(update => update.sessionUpdate.startsWith("tool_call"));
+    const content = [{ type: "content", content: { type: "text", text } }];
+    const call = updates.find(update => update.sessionUpdate === "tool_call");
+    expect(call).toMatchObject({ title: name, rawInput: input });
+    // The official ACP result supplies these same blocks, with rawOutput
+    // synthesized by the compatibility stream on receipt.
+    expect(result).toMatchObject({ status: "failed", content, rawOutput: { content } });
+    const snapshot: DshToolCallSnapshot = {
+      id: call.toolCallId, title: call.title, kind: call.kind, input: call.rawInput,
+      status: result.status, output: result.rawOutput, locations: [],
+    };
+    expect(dshToolCallDetail(snapshot)?.type).toBe(detailType);
+  });
+
+  it.each([
+    { reason: "Permission denied by the workspace policy", count: 2 },
+    { reason: "Provider refused the call", count: 1 },
+    { reason: undefined, count: 1 },
+  ])("keeps a distinct failure reason when v4 recorded one ($reason)", async ({ reason, count }) => {
+    await writeReplayFixture(home, undefined, undefined, (rows) => {
+      Object.assign(rows[5].data.message, {
+        content: [{ type: "text", text: "Provider refused the call" }], isError: true,
+      });
+      if (reason) rows[5].data.error = { name: "ToolError", code: "permission_denied", reason };
+    });
+    const updates = (await replay()).map((frame) => (frame as any).params.update);
+    const result = updates.find(update => update.sessionUpdate === "tool_call_update");
+    expect(result.status).toBe("failed");
+    expect(result.rawOutput.content).toHaveLength(count);
+    expect(result.rawOutput.content.at(-1)).toMatchObject({
+      content: { text: reason ?? "Provider refused the call" },
+    });
   });
 
   it("keeps transcript replay when ACP records model and reasoning selections", async () => {

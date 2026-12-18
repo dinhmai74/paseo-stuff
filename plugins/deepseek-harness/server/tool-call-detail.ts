@@ -66,7 +66,10 @@ const DETAIL_BUILDERS: Readonly<
 export function dshToolCallDetail(
   call: DshToolCallSnapshot,
 ): ProviderToolCallDetail | undefined {
-  if (call.detail !== undefined || (call.kind !== undefined && call.kind !== "other")) {
+  // A typed running row would survive a later raw update on clients that
+  // merge tool rows. Wait for the result so a mixed completion stays raw.
+  if (call.detail !== undefined || (call.kind !== undefined && call.kind !== "other") ||
+      (call.status !== "completed" && call.status !== "failed")) {
     return undefined;
   }
   const name = call.name ?? call.title;
