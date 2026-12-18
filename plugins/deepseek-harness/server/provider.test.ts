@@ -1425,6 +1425,8 @@ describe.sequential("DeepSeek Harness provider", () => {
   it.each([
     ["Error: profile acp is missing from the DSH installation", "--dump-config"],
     ["DeepSeek Harness requires Node.js >=24.9.0. Current version: 22.19.0", "node --version"],
+    ["'dsh' is not recognized as an internal or external command,\r\noperable program or batch file.", "daemon's PATH"],
+    ["'node' is not recognized as an internal or external command,\r\noperable program or batch file.", "node --version"],
   ])("diagnoses a failed version probe in status and connect (%s)", async (error, hint) => {
     await withEnvironment({ DSH_FAKE_VERSION_ERROR: error }, async () => {
       const provider = createDeepSeekHarnessProvider();

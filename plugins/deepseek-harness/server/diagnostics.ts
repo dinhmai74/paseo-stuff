@@ -11,10 +11,15 @@ export const DSH_PATH_HELP =
   " in Paseo's config.json to [\"/absolute/path/to/dsh\", \"--profile\", \"acp\"] and reload Paseo.";
 
 export function startupHelp(diagnostic: string): string {
-  if (/\bnode(?:\.js)?\b.*(?:requires?|version|unsupported|not found|no such file)|(?:requires?|unsupported).*\bnode(?:\.js)?\b/i.test(diagnostic)) {
+  // Paseo's Windows launcher can report a missing executable as a cmd.exe
+  // exit with this message instead of reporting a spawn ENOENT.
+  const missingCommand = /^[ \t]*'([^'\r\n]+)' is not recognized as an internal or external command\b/im
+    .exec(diagnostic)?.[1];
+  if ((missingCommand && /^node(?:\.exe)?$/i.test(missingCommand)) ||
+      /\bnode(?:\.js)?\b.*(?:requires?|version|unsupported|not found|no such file)|(?:requires?|unsupported).*\bnode(?:\.js)?\b/i.test(diagnostic)) {
     return "Run node --version on the daemon machine and put a Node.js version supported by your DSH release on the launch PATH (24.9.0+ for DSH 0.2.2-rc.5).";
   }
-  return ACP_PROFILE_HELP;
+  return missingCommand ? DSH_PATH_HELP : ACP_PROFILE_HELP;
 }
 
 export function withInitializeHelp(message: string): string {
