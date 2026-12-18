@@ -21,7 +21,8 @@ import {
   type SystemPromptBase,
 } from "./system-prompt";
 import { resolveDshHome } from "./dsh-home";
-import { redactDiagnostic, redactErrorData } from "./diagnostics";
+import { ACP_PROFILE_HELP, DSH_PATH_HELP, redactDiagnostic, redactErrorData, startupHelp } from "./diagnostics";
+import { dshImageMarkdown, materializeAcpImage, toolImageMessageId } from "./image-attachments";
 
 export { redactDiagnostic } from "./diagnostics";
 
@@ -98,7 +99,7 @@ export function assertSupportedNodeVersion(version = process.versions.node): voi
   if (!match || major < 22 || (major === 22 && minor < 19)) {
     throw new Error(
       "DeepSeek Harness requires Node.js 22.19.0 or newer; the daemon runtime reported " +
-        version,
+        version + ". Update the Node.js runtime used by the Paseo daemon.",
     );
   }
 }
@@ -252,7 +253,7 @@ export async function createDshAcpStream(
   if (instructions && "error" in base) {
     throw new Error(
       "DeepSeek Harness cannot apply Paseo system instructions because " + base.error +
-        "; the session was not started.",
+        ". " + ACP_PROFILE_HELP,
     );
   }
   try {
@@ -281,7 +282,7 @@ export async function createDshAcpStream(
     child = spawnProcess(command, [...startupArgs, ...args.slice(launcherArgs.length)], { cwd, env, stdio: "pipe" });
   } catch (error) {
     await closeStartupPatches().catch(() => undefined);
-    throw error;
+    throw launchPathError(command, cwd, error);
   }
   const stderr = new BoundedCapture(STDERR_CAPTURE_LIMIT);
   const childOwner = new ChildProcessOwner(child, command, () => diagnosticSuffix(stderr.value, env));
@@ -312,7 +313,10 @@ export async function createDshAcpStream(
     if (resource) {
       context.resources.delete(resource);
     }
-  }, env, context.onReplayFailure);
+  }, env, context.onReplayFailure, (message) => {
+    const diagnostic = redactDiagnostic(stderr.value, env);
+    return startupHelp(diagnostic) + (message.includes(" Diagnostic: ") ? "" : diagnosticSuffix(stderr.value, env));
+  });
   resource = {
     close: (reason) => managed.close(reason),
   };
@@ -327,11 +331,11 @@ export async function createDshAcpStream(
       );
     }
     return managed;
-  } catch {
-    const startupError = new Error(
+  } catch (error) {
+    const startupError = isMissingPathError(asError(error)) ? launchPathError(command, cwd, error) : new Error(
       "DeepSeek Harness ACP failed to start " +
         command +
-        "." +
+        ". " + startupHelp(redactDiagnostic(stderr.value, env)) +
         diagnosticSuffix(stderr.value, env),
       );
     await managed.close(startupError).catch(() => undefined);
@@ -345,6 +349,7 @@ export function createAcpCompatibilityStream(
   onClosed: () => void = () => undefined,
   replayEnv?: Readonly<Record<string, string | undefined>>,
   onReplayFailure?: (reason: ReplayFailureReason) => void,
+  initializeHelp?: (message: string) => string,
 ): ManagedAcpStream {
   const reader = source.readable.getReader();
   const writer = source.writable.getWriter();
@@ -363,6 +368,7 @@ export function createAcpCompatibilityStream(
     sessionId?: string;
   }>();
   const providerDefaultIds = new Map<string, string>();
+  const lifetime = new AbortController();
 
   const unsubscribeFailure = owner.onFailure((error) => {
     fail(error);
@@ -373,6 +379,7 @@ export function createAcpCompatibilityStream(
       return closePromise;
     }
     state = "closed";
+    lifetime.abort();
     pendingLoads.clear();
     pendingConfigRequests.clear();
     providerDefaultIds.clear();
@@ -398,10 +405,12 @@ export function createAcpCompatibilityStream(
       return;
     }
     failed = true;
-    state = "closed";
     const original = asError(error);
     const message = redactDiagnostic(original.message, replayEnv);
-    const normalized = original.message === message ? original : new Error(message);
+    const help = state !== "initialized" ? initializeHelp?.(message) : undefined;
+    state = "closed";
+    const normalized = help ? new Error(message + ". " + help)
+      : original.message === message ? original : new Error(message);
     try {
       readableController?.error(normalized);
     } catch {
@@ -418,6 +427,10 @@ export function createAcpCompatibilityStream(
       try {
         const next = await reader.read();
         if (next.done) {
+          if (initializeHelp && state !== "initialized" && state !== "closed") {
+            fail(new Error("DeepSeek Harness ACP closed stdio before initialize completed"));
+            return;
+          }
           await close(new Error("DeepSeek Harness ACP stdio reached EOF"));
           if (!failed) {
             controller.close();
@@ -437,7 +450,15 @@ export function createAcpCompatibilityStream(
             if (replay.failure) onReplayFailure?.(replay.failure);
           }
         }
-        controller.enqueue(transformInbound(message));
+        const projected = transformInbound(message);
+        const previews = liveToolImages(message, lifetime.signal);
+        controller.enqueue(projected);
+        if (previews) {
+          for (const preview of await previews) {
+            if (lifetime.signal.aborted) return;
+            controller.enqueue(preview);
+          }
+        }
       } catch (error) {
         fail(error);
       }
@@ -540,11 +561,16 @@ export function createAcpCompatibilityStream(
         );
       }
 
-      state = "initialized";
-      if (hasOwn(message, "error")) {
-        return redactResponseError(message);
+      if ("error" in message && isRpcError(message.error) && initializeHelp) {
+        const error = redactErrorData(message.error, replayEnv) as typeof message.error;
+        return {
+          ...message,
+          error: { ...error, message: error.message + ". " + startupHelp(error.message) },
+        };
       }
-      return projectInitializeCapabilities(message);
+      const projected = hasOwn(message, "error") ? redactResponseError(message) : projectInitializeCapabilities(message);
+      state = "initialized";
+      return projected;
     }
 
     if (state === "awaiting-initialize") {
@@ -807,6 +833,42 @@ function projectToolOutput(message: AcpStreamMessage): AcpStreamMessage {
   } as AcpStreamMessage;
 }
 
+function liveToolImages(
+  message: AcpStreamMessage, lifetime: AbortSignal,
+): Promise<AcpStreamMessage[]> | undefined {
+  if (!isNotificationFrame(message) || message.method !== "session/update" ||
+      !isRecord(message.params)) return undefined;
+  const { sessionId, update } = message.params;
+  if (typeof sessionId !== "string" || !isRecord(update) || update.sessionUpdate !== "tool_call_update" ||
+      (update.status !== "completed" && update.status !== "failed") ||
+      typeof update.toolCallId !== "string" || !Array.isArray(update.content)) return undefined;
+  const images = update.content.flatMap(block =>
+    isRecord(block) && block.type === "content" && isRecord(block.content) && block.content.type === "image"
+      ? [block.content] : []);
+  return images.length ? toolImagePreviews(sessionId, update.toolCallId, images, lifetime) : undefined;
+}
+
+async function toolImagePreviews(
+  sessionId: string, callId: string, images: RecordValue[], lifetime: AbortSignal,
+): Promise<AcpStreamMessage[]> {
+  const signal = AbortSignal.any([lifetime, AbortSignal.timeout(1_000)]);
+  const pinned = new Set<string>();
+  const previews: AcpStreamMessage[] = [];
+  for (const [index, image] of images.entries()) {
+    const path = typeof image.mimeType === "string" && typeof image.data === "string" && !signal.aborted
+      ? await materializeAcpImage(image.mimeType, image.data, signal, pinned) : null;
+    if (path) pinned.add(path);
+    previews.push({
+      jsonrpc: "2.0", method: "session/update",
+      params: { sessionId, update: {
+        sessionUpdate: "agent_message_chunk", messageId: toolImageMessageId(callId, index),
+        content: { type: "text", text: path ? dshImageMarkdown(path) : "[image output unavailable]" },
+      } },
+    });
+  }
+  return previews;
+}
+
 function assertAcpStreamMessage(value: AnyMessage): AcpStreamMessage {
   if (!isRecord(value) || value.jsonrpc !== "2.0") {
     throw new Error("DeepSeek Harness ACP received an invalid JSON-RPC frame");
@@ -918,7 +980,7 @@ function isRpcId(value: unknown): value is string | number | null {
   );
 }
 
-function isRpcError(value: unknown): value is RecordValue {
+function isRpcError(value: unknown): value is RecordValue & { code: number; message: string } {
   return (
     isRecord(value) &&
     typeof value.code === "number" &&
@@ -1150,7 +1212,7 @@ async function probeDshVersion(
       throw new Error(
         "DeepSeek Harness version probe could not run " +
           command +
-          "." +
+          ". " + DSH_PATH_HELP +
           diagnosticSuffix(stderr.value, env),
       );
     }
@@ -1160,7 +1222,7 @@ async function probeDshVersion(
           VERSION_PROBE_TIMEOUT_MS +
           "ms for " +
           command +
-          "." +
+          ". " + startupHelp(redactDiagnostic(stderr.value, env)) +
           diagnosticSuffix(stderr.value, env),
       );
     }
@@ -1170,7 +1232,7 @@ async function probeDshVersion(
           command +
           " with exit " +
           (result.signal ?? result.code ?? "unknown") +
-          "." +
+          ". " + startupHelp(redactDiagnostic(stdout.value + "\n" + stderr.value, env)) +
           diagnosticSuffix(stdout.value + "\n" + stderr.value, env),
       );
     }
@@ -1183,7 +1245,7 @@ async function probeDshVersion(
           (version ?? "unknown") +
           ". This plugin requires DeepSeek Harness " +
           MINIMUM_DSH_VERSION +
-          " or newer; upgrade DSH or point agents.providers.deepseek-harness.command at the intended executable." +
+          " or newer for official ACP. Upgrade DSH or set agents.providers.deepseek-harness.command to the upgraded executable's absolute path with --profile acp." +
           diagnosticSuffix(output, env),
       );
     }
@@ -1412,7 +1474,7 @@ function launchPathError(command: string, cwd: string, cause: unknown): Error {
     "DeepSeek Harness could not start executable " +
       command +
       " in working directory " + cwd +
-      ". Check that both the executable and working directory exist. Install the official DeepSeek Harness package, or set agents.providers.deepseek-harness.command in the Paseo config to its path.",
+    ". Check that both the executable and working directory exist. " + DSH_PATH_HELP,
     { cause },
   );
 }

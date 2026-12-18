@@ -49,10 +49,12 @@ See the [changelog](CHANGELOG.md) for release notes.
 - On Paseo 0.17.0 and later, live and replayed DSH calls can show shell
   commands, file paths, searches and fetched URLs in native tool rows.
   Paseo 0.17.0–0.17.3 reads the result through the adapter's raw output.
-  `write`, `edit` and `read_image` use raw input and output from the start.
-  This keeps file confirmations, images and descriptions available when
-  Paseo merges updates. Replay shows image previews separately. Unknown tools
-  and earlier Paseo versions keep Paseo's standard presentation.
+  Calls start in Paseo's standard presentation. Supported text results switch
+  to native detail on completion so a mixed result can retain its raw blocks.
+  `write`, `edit`, `read_image` and unknown tools keep their raw input and output.
+  PNG, JPEG, GIF and WebP tool images can appear as separate chat previews
+  both live and during replay. Replay can also show a distinct failure reason
+  when DSH recorded one outside the model-facing result.
 
 ## Install prerequisites
 
@@ -112,6 +114,16 @@ this support. Beta.12 and earlier read `DSH_PASEO_COMMAND` and
 `agents.providers.deepseek-harness.env` reach every DSH process. Session
 runtimes also get per-session Paseo overrides, so variables such as `DSH_HOME`
 are preserved for the session.
+
+If Paseo cannot find DSH, run `command -v dsh` (or `where.exe dsh` on Windows)
+on the daemon machine. Use the absolute path in the override above if your
+shell and the daemon have different PATHs. If startup fails, try that executable
+with `--profile acp --version` and `--profile acp --dump-config` in the daemon's
+environment. The first checks the CLI version and the second checks that DSH
+can load the profile configuration. Check `node --version` in that environment
+if the launcher reports a Node.js error. A passing version probe can still
+be followed by an ACP handshake error, for example if an override starts the
+web or terminal profile.
 
 The verified runtime compositions use CLI `0.1.5-rc.1` or `0.1.5-rc.2` with
 `@deepseek-ai/dsh-acp` `0.1.5-rc.2`, CLI `0.1.6-alpha.2` with

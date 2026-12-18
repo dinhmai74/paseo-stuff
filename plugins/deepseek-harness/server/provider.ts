@@ -16,11 +16,12 @@ import {
 } from "./dsh-compatibility";
 import type { ReplayFailureReason } from "./session-replay";
 import { dshToolCallTransformer } from "./tool-call-detail";
+import { DSH_PATH_HELP, withInitializeHelp } from "./diagnostics";
 
 const PROVIDER_ID = "deepseek-harness";
 const DEFAULT_COMMAND = ["dsh", "--profile", "acp"] as const;
 const MISSING_LAUNCH =
-  "DeepSeek Harness requires Paseo 0.11 or newer, which supplies the resolved dsh launch";
+  "Paseo did not supply a DeepSeek Harness launch. DeepSeek Harness requires Paseo 0.11 or newer. " + DSH_PATH_HELP;
 const CLOSE_TIMEOUT_MS = 5_000;
 const COMMAND_CAPABILITY = "prompt.command";
 
@@ -170,7 +171,8 @@ export function createDeepSeekHarnessProvider(
           "DeepSeek Harness provider connect cleanup failed",
         );
       }
-      throw error;
+      const message = error instanceof Error ? withInitializeHelp(error.message) : undefined;
+      throw error instanceof Error && message !== error.message ? new Error(message, { cause: error }) : error;
     }
 
     scope.closeConnection = () => closeScope(scope, connection);
@@ -216,6 +218,7 @@ export function createDeepSeekHarnessProvider(
         if (pending?.sessionId === event.sessionId) failure = pending.reason;
       } else if (event.type === "request.failed") {
         replayFailures.delete(event.requestId);
+        event = { ...event, error: { ...event.error, message: withInitializeHelp(event.error.message) } };
       }
       emit(filterProviderEvent(event));
       if (event.type === "session.opened" && failure) {

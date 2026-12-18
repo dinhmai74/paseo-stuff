@@ -34,6 +34,10 @@ process.once("SIGTERM", () => {
 });
 
 if (args.includes("--version")) {
+  if (process.env.DSH_FAKE_VERSION_ERROR) {
+    process.stderr.write(process.env.DSH_FAKE_VERSION_ERROR + "\n");
+    process.exit(1);
+  }
   if (process.env.DSH_FAKE_HANG_VERSION === "1") {
     setInterval(() => undefined, 1_000);
     await new Promise(() => undefined);

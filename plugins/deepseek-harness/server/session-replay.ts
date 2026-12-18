@@ -4,8 +4,9 @@ import { setImmediate as yieldLoop } from "node:timers/promises";
 import { zstdDecompress } from "node:zlib";
 import type { AcpStreamMessage } from "@getpaseo/plugin/server/acp";
 import { resolveDshHome } from "./dsh-home";
+import { redactDiagnostic } from "./diagnostics";
 import {
-  dshImageMarkdown, materializeDshImage, readDshImageAttachment,
+  dshImageMarkdown, materializeDshImage, readDshImageAttachment, toolImageMessageId,
   type DshImageAttachment, type ImageReplayDirectories,
 } from "./image-attachments";
 
@@ -335,26 +336,42 @@ function replayEvent(
     }
     case "tool/result": {
       const message = record(data.message);
+      const callId = string(message.toolCallId);
       const content: RecordValue[] = [];
       const images: RecordValue[] = [];
+      const textBlock = (text: string) => ({ type: "content", content: { type: "text", text } });
+      const textParts = new Set<string>();
       for (const block of blocks(message.content)) {
         if (block.type === "text") {
-          content.push({ type: "content", content: { type: "text", text: string(block.text) } });
+          const text = string(block.text);
+          content.push(textBlock(text));
+          textParts.add(text.trim());
           continue;
         }
         if (block.type !== "image") throw new ReplayError("unsupported");
-        content.push({ type: "content", content: { type: "text", text: "[image]" } });
+        content.push(textBlock("[image]"));
         images.push(imageUpdate(
-          block, "agent_message_chunk", `replay:tool-image:${string(message.toolCallId)}:${images.length}`,
+          block, "agent_message_chunk", toolImageMessageId(callId, images.length),
           "image output", previews,
         ));
       }
       if (message.isError !== undefined && typeof message.isError !== "boolean") {
         throw new ReplayError("corrupt");
       }
+      // DSH persists a user-facing reason alongside the model-facing content.
+      // Its live ACP event only carries the latter.
+      if (message.isError && data.error && typeof data.error === "object" && !Array.isArray(data.error)) {
+        const reason = (data.error as RecordValue).reason;
+        if (typeof reason === "string") {
+          const text = redactDiagnostic(reason).trim();
+          if (text && !textParts.has(text)) content.push(textBlock(text));
+        }
+      }
       return [{
-        sessionUpdate: "tool_call_update", toolCallId: string(message.toolCallId),
-        status: message.isError ? "failed" : "completed", content, rawOutput: { content },
+        sessionUpdate: "tool_call_update", toolCallId: callId,
+        status: message.isError ? "failed" : "completed", content,
+        // Keep the result on the raw row, as with mixed ACP content live.
+        rawOutput: { content, ...(images.length ? { imageCount: images.length } : {}) },
       }, ...images];
     }
     default:
