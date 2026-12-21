@@ -38,7 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        plugin: [deepseek-harness, math-renderer]
+        plugin: [deepseek-harness, math-renderer, zcode]
         node: [22, 24]
         os: [ubuntu-latest]
         include:
@@ -65,6 +65,8 @@ jobs:
           cache: npm
           cache-dependency-path: ${{ matrix.cache_lockfiles || format('plugins/{0}/package-lock.json', matrix.plugin) }}
       - run: npm ci --ignore-scripts --legacy-peer-deps --no-audit --no-fund
+      - if: matrix.plugin == 'zcode'
+        run: node scripts/patch-zcode-acp.mjs
       - if: matrix.plugin == 'math-renderer'
         run: npm run prepare:markdown && npm run prepare:wasm
       - if: runner.os != 'Windows'

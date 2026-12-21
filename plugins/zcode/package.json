@@ -1,0 +1,29 @@
+{
+  "name": "paseo-plugin-zcode",
+  "version": "0.4.1",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "devDependencies": {
+    "@getpaseo/plugin": "0.20.2",
+    "@types/node": "^26.5.0",
+    "typescript": "^5.9.3",
+    "vite-plus": "1.9.0"
+  },
+  "private": true,
+  "scripts": {
+    "postinstall": "node scripts/patch-zcode-acp.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vp test run",
+    "smoke": "tsc index.server.ts --outDir dist-plugin --rootDir . --module esnext --target es2022 --moduleResolution bundler --skipLibCheck --esModuleInterop && node scripts/smoke.mjs",
+    "release:pack": "node scripts/package-release.mjs",
+    "test:watch": "vp test watch",
+    "test:list": "vp test list --staticParse=false",
+    "lint": "vp lint index.server.ts server test scripts vite.config.ts --deny-warnings",
+    "ci": "vp run lint && vp run typecheck && vp test run",
+    "check": "vp run ci"
+  },
+  "dependencies": {
+    "zcode-acp-server": "0.109.0"
+  }
+}

@@ -1,0 +1,5 @@
+node_modules/
+dist-plugin/
+*.lock
+npm-shrinkwrap.json
+.DS_Store

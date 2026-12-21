@@ -1,0 +1,18 @@
+{
+  "id": "paseo-plugin-zcode",
+  "requirements": {
+    "paseo": ">=0.16.0"
+  },
+  "build": [
+    [
+      "npm",
+      "ci",
+      "--omit=dev",
+      "--ignore-scripts"
+    ],
+    [
+      "node",
+      "scripts/patch-zcode-acp.mjs"
+    ]
+  ]
+}

@@ -1,7 +1,8 @@
 # Paseo Stuff
 
-Two maintained plugins for [Paseo](https://paseo.sh). DeepSeek Harness runs
-DeepSeek coding agents in Paseo, and Math Renderer typesets LaTeX in chat.
+Three plugins for [Paseo](https://paseo.sh). DeepSeek Harness runs
+DeepSeek coding agents in Paseo, Math Renderer typesets LaTeX in chat, and
+ZCode runs Z.ai GLM coding agents with Coding Plan usage reporting.
 [Contributing](#contributing) · [Contributors & Thanks](#contributors--thanks)
 
 ## Install
@@ -13,6 +14,14 @@ run as trusted, unsandboxed code.
 | --- | --- | --- | --- |
 | DeepSeek Harness | Runs the official `dsh` CLI over ACP with session resume and tool results in Paseo. | Paseo 0.11+, with [DSH and credentials set up on the daemon machine](plugins/deepseek-harness/README.md#install-prerequisites). | [README](plugins/deepseek-harness/README.md) · [Plugin store](https://paseo.sh/plugins/geoqiao/deepseek-harness) |
 | Math Renderer | Renders inline and block LaTeX in completed assistant replies. | Paseo 0.13+ | [README](plugins/math-renderer/README.md) · [Plugin store](https://paseo.sh/plugins/geoqiao/math-renderer) |
+| ZCode | Runs Z.ai GLM coding agents and reports Coding Plan quotas. | Paseo 0.16+ | [README](plugins/zcode/README.md) |
+
+To install DeepSeek Harness and ZCode from this checkout without replacing
+existing installations, run `./install.sh` as the daemon user. Use
+`./install.sh deepseek-harness` or `./install.sh zcode` to select one plugin.
+Running and disabled plugin IDs are preserved; failed IDs require repair before
+retrying. New installations exclude local dependencies and are staged under
+`~/.paseo/plugins` so ZCode can find its prepared bridge.
 
 Run the add command for the plugin you want, then check its status on the same host.
 
@@ -51,27 +60,32 @@ npm run check
 ```
 
 For Math Renderer, run `npm run prepare:markdown` and `npm run prepare:wasm`
-after installing dependencies and before `npm run check`.
+after installing dependencies and before `npm run check`. For ZCode, run
+`node scripts/patch-zcode-acp.mjs` after installing dependencies.
 
-CI tests both maintained plugins on Node.js 22 and 24, checks their packed
-artifacts in a Paseo daemon, and exercises the real Windows DSH launcher.
+CI tests the plugins on Node.js 22 and 24, checks the DSH and Math Renderer
+packed artifacts in a Paseo daemon, and exercises the real Windows DSH launcher.
 The [maintenance guide](.github/maintenance/README.md) records the daily checks
 and release boundaries.
 
 ### Releases and registry
 
-Tags use `deepseek-harness-v<version>` or `math-renderer-v<version>`, with the
-version from the plugin's `package.json`. A GitHub Release starts
-[trusted npm publishing](.github/workflows/publish-npm.yml), which checks the
-version and runs the plugin checks. Maintainers can dispatch the workflow with
-the same tag to retry. The workflow skips versions already published to npm.
+DeepSeek Harness and Math Renderer tags use `deepseek-harness-v<version>` or
+`math-renderer-v<version>`, with the version from the plugin's `package.json`.
+ZCode source archives are packaged locally; this repository does not publish
+ZCode releases or registry listings. For DeepSeek Harness and Math Renderer, a
+GitHub Release starts [trusted npm publishing](.github/workflows/publish-npm.yml),
+which checks the version and runs the plugin checks. Maintainers can dispatch
+the workflow with the same tag to retry. The workflow skips versions already
+published to npm.
 
 The packed manifest omits Git-only build steps, and the package ships an
 `npm-shrinkwrap.json` for production dependencies. The official registry
 records for [DeepSeek Harness](https://github.com/getpaseo/plugins/blob/main/plugins/geoqiao/deepseek-harness.json)
 and [Math Renderer](https://github.com/getpaseo/plugins/blob/main/plugins/geoqiao/math-renderer.json)
 pin reviewed npm artifacts. The registry opens update PRs for new npm versions.
-Both plugins ship English and Simplified Chinese overviews beside their manifests.
+DeepSeek Harness and Math Renderer ship English and Simplified Chinese
+overviews beside their manifests.
 Their [Paseo Cafe entries](MIGRATION.md#historical-moves) point to this repository
 and the corresponding plugin directories.
 
