@@ -3,6 +3,14 @@
 Three plugins for [Paseo](https://paseo.sh). DeepSeek Harness runs
 DeepSeek coding agents in Paseo, Math Renderer typesets LaTeX in chat, and
 ZCode runs Z.ai GLM coding agents with Coding Plan usage reporting.
+
+Two further plugins live here for convenience and are maintained upstream:
+[Attention Span](plugins/attention-span) tracks the issues and pull requests
+waiting on you across GitHub, GitLab, Bitbucket and Jira, and [Jira](plugins/jira)
+lists Jira Cloud tickets and creates worktrees from them. Both are checked out as
+Git submodules with their own history, releases and licenses, so changes belong
+upstream rather than in this repository.
+
 [Contributing](#contributing) · [Contributors & Thanks](#contributors--thanks)
 
 ## Install
@@ -15,6 +23,28 @@ run as trusted, unsandboxed code.
 | DeepSeek Harness | Runs the official `dsh` CLI over ACP with session resume and tool results in Paseo. | Paseo 0.11+, with [DSH and credentials set up on the daemon machine](plugins/deepseek-harness/README.md#install-prerequisites). | [README](plugins/deepseek-harness/README.md) · [Plugin store](https://paseo.sh/plugins/geoqiao/deepseek-harness) |
 | Math Renderer | Renders inline and block LaTeX in completed assistant replies. | Paseo 0.13+ | [README](plugins/math-renderer/README.md) · [Plugin store](https://paseo.sh/plugins/geoqiao/math-renderer) |
 | ZCode | Runs Z.ai GLM coding agents and reports Coding Plan quotas. | Paseo 0.16+ | [README](plugins/zcode/README.md) |
+
+### Submodules
+
+This checkout tracks two upstream plugins as submodules. Clone with
+`--recurse-submodules`, or fill in an existing clone:
+
+```sh
+./scripts/setup-submodules.sh
+```
+
+| Directory | Maintained in | Fork of | Install |
+| --- | --- | --- | --- |
+| `plugins/attention-span` | [dinhmai74/paseo-attention-span](https://github.com/dinhmai74/paseo-attention-span) | [andrioid/paseo-attention-span](https://github.com/andrioid/paseo-attention-span) | `paseo plugin add git:dinhmai74/paseo-attention-span` |
+| `plugins/jira` | [dinhmai74/paseo-jira](https://github.com/dinhmai74/paseo-jira) | [tranhuywin/paseo-jira](https://github.com/tranhuywin/paseo-jira) | `paseo plugin add git:dinhmai74/paseo-jira` |
+
+Either can also be installed by pointing `plugin add` at its directory. Track
+upstream work in each fork and bump the recorded commit here; neither submodule
+is covered by this repository's CI, release flow or maintenance checks, so run
+its own checks from its directory.
+
+Jira ships no `LICENSE` file, upstream or here. Treat its terms as unconfirmed
+before redistributing or republishing it.
 
 To install DeepSeek Harness and ZCode from this checkout without replacing
 existing installations, run `./install.sh` as the daemon user. Use
