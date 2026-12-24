@@ -12,6 +12,7 @@
     "The Usage panel reads the DeepSeek API key the way DSH does and sends it only to DeepSeek's balance endpoint.",
     "PNG, JPEG, GIF and WebP replay as previews using a private cache (8 MiB per image, 64 MiB and 128 files total, seven days of inactivity). A removed source or unavailable preview leaves a text placeholder. Pasted images appear after the user message.",
     "No raw token deltas, slash commands, steering, plans or terminal UI; real MCP services are untested.",
+    "New sessions default to DSH full access (danger-full-access sandbox, no approval prompts) through DSH_PERMISSION_MODE; a daemon-wide or per-session value overrides it.",
     "Discovery can leave empty DSH sessions; DSH profiles are authoritative and Paseo's extra system prompt is not injected.",
     "Real macOS daemon turns passed on Paseo 0.11.4, 0.12.0-beta.2, 0.13.0, 0.13.2 and 0.14.0. Text/tool history recovery was checked on the macOS 0.15.3 desktop without a new model prompt. Windows automated tests and isolated daemon smoke pass in CI; other desktop and native mobile UI remain unverified."
   ],

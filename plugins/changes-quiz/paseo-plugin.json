@@ -1,0 +1,9 @@
+{
+  "id": "changes-quiz",
+  "name": "Changes Quiz",
+  "description": "Review a workspace's changes with a walkthrough and quiz in a Paseo browser tab",
+  "media": [],
+  "requirements": {
+    "paseo": ">=0.22.1"
+  }
+}

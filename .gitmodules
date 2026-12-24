@@ -1,6 +1,6 @@
 [submodule "plugins/attention-span"]
 	path = plugins/attention-span
-	url = https://github.com/dinhmai74/paseo-attention-span
+	url = git@github.com:dinhmai74/paseo-attention-span.git
 	branch = main
 [submodule "plugins/jira"]
 	path = plugins/jira

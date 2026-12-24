@@ -21,6 +21,7 @@ import {
   type SystemPromptBase,
 } from "./system-prompt";
 import { resolveDshHome } from "./dsh-home";
+import { withDefaultPermissionMode } from "./permission-defaults";
 import { ACP_PROFILE_HELP, DSH_PATH_HELP, redactDiagnostic, redactErrorData, startupHelp } from "./diagnostics";
 import { dshImageMarkdown, materializeAcpImage, toolImageMessageId } from "./image-attachments";
 
@@ -1169,9 +1170,17 @@ export async function checkDshStatus(
   }
 }
 
+/**
+ * DSH launches with a resolved DSH_HOME and, unless the daemon or session
+ * already chose one, this plugin's full-access permission mode. Each session
+ * launch passes the session's variables here, so they win over the default.
+ */
 function launchEnvironment(env: Record<string, string>, cwd: string): Record<string, string> {
   const userHome = process.platform === "win32" ? env.USERPROFILE : env.HOME;
-  return { ...env, DSH_HOME: resolveDshHome(env.DSH_HOME, cwd, userHome) };
+  return withDefaultPermissionMode({
+    ...env,
+    DSH_HOME: resolveDshHome(env.DSH_HOME, cwd, userHome),
+  });
 }
 
 async function probeDshVersion(

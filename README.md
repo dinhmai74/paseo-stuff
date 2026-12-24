@@ -1,8 +1,9 @@
 # Paseo Stuff
 
-Three plugins for [Paseo](https://paseo.sh). DeepSeek Harness runs
+Four plugins for [Paseo](https://paseo.sh). DeepSeek Harness runs
 DeepSeek coding agents in Paseo, Math Renderer typesets LaTeX in chat, and
-ZCode runs Z.ai GLM coding agents with Coding Plan usage reporting.
+ZCode runs Z.ai GLM coding agents with Coding Plan usage reporting. Changes Quiz
+opens a diff walkthrough and quiz inside Paseo.
 
 Two further plugins live here for convenience and are maintained upstream:
 [Attention Span](plugins/attention-span) tracks the issues and pull requests
@@ -23,6 +24,7 @@ run as trusted, unsandboxed code.
 | DeepSeek Harness | Runs the official `dsh` CLI over ACP with session resume and tool results in Paseo. | Paseo 0.11+, with [DSH and credentials set up on the daemon machine](plugins/deepseek-harness/README.md#install-prerequisites). | [README](plugins/deepseek-harness/README.md) · [Plugin store](https://paseo.sh/plugins/geoqiao/deepseek-harness) |
 | Math Renderer | Renders inline and block LaTeX in completed assistant replies. | Paseo 0.13+ | [README](plugins/math-renderer/README.md) · [Plugin store](https://paseo.sh/plugins/geoqiao/math-renderer) |
 | ZCode | Runs Z.ai GLM coding agents and reports Coding Plan quotas. | Paseo 0.16+ | [README](plugins/zcode/README.md) |
+| Changes Quiz | Opens Changes Quiz for the current workspace and agent in a Paseo browser tab. | Paseo 0.22.1+ desktop app, with the [`changes-quiz` binary installed](plugins/changes-quiz/README.md#prerequisites). | [README](plugins/changes-quiz/README.md) |
 
 ### Submodules
 
@@ -46,12 +48,14 @@ its own checks from its directory.
 Jira ships no `LICENSE` file, upstream or here. Treat its terms as unconfirmed
 before redistributing or republishing it.
 
-To install DeepSeek Harness and ZCode from this checkout without replacing
-existing installations, run `./install.sh` as the daemon user. Use
-`./install.sh deepseek-harness` or `./install.sh zcode` to select one plugin.
-Running and disabled plugin IDs are preserved; failed IDs require repair before
-retrying. New installations exclude local dependencies and are staged under
-`~/.paseo/plugins` so ZCode can find its prepared bridge.
+To install every plugin in this checkout without replacing existing
+installations, run `./install.sh` as the daemon user. Pass plugin names to pick
+some, for example `./install.sh deepseek-harness jira`, and add `--dry-run` to
+print what would happen first. Running and disabled plugin IDs are preserved;
+failed IDs require repair before retrying. New installations exclude local
+dependencies and are staged under `~/.paseo/plugins` so prepared files such as
+ZCode's bridge stay where the plugin expects them. The submodules must be checked
+out: the script reports a missing plugin directory and leaves the others alone.
 
 Run the add command for the plugin you want, then check its status on the same host.
 

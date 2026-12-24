@@ -1,5 +1,24 @@
 # Verification and limits
 
+## Default permission mode (unreleased)
+
+- On macOS arm64 with Node 26.13.0 and the pinned Paseo SDK 0.11.4,
+  typecheck, lint and all 386 tests passed. New focused tests cover the
+  launch default and its precedence over the daemon and session
+  environments. In an isolated copy, the three provider launch-default
+  checks failed at the expected assertions with only the previous launch
+  environment restored, and passed again with the fix.
+- Official DSH 0.2.2-rc.5, driven through the provider's own
+  `createDshAcpStream`, produced a standard ACP session on a stock launch
+  (no model prompt, no paid inference). Its v4 session log recorded
+  `permission/preset`, `sandbox/mode` and `approval/policy` as
+  `danger-full-access`, `danger-full-access` and `never`. A
+  `DSH_PERMISSION_MODE=workspace-write` daemon value was preserved and
+  recorded `workspace-write` with the `ask` approval policy.
+- Not exercised: a live Paseo client with a full-access session, model tool
+  execution under `danger-full-access`, resumed sessions created by an
+  earlier plugin version, Windows and native mobile clients.
+
 ## Final tool results on Paseo 0.21.5 (2026-12-17)
 
 Paseo 0.21.5 keeps an earlier typed detail when merging a later raw result

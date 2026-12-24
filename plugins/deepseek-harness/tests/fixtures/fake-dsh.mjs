@@ -21,7 +21,11 @@ function log(event, fields = {}) {
   }
 }
 
-log("start", { marker: process.env.DSH_TEST_MARKER });
+log("start", {
+  marker: process.env.DSH_TEST_MARKER,
+  permissionMode: process.env.DSH_PERMISSION_MODE,
+  home: process.env.DSH_HOME,
+});
 process.once("exit", () => log("exit", { exitCode: process.exitCode ?? 0 }));
 process.once("SIGTERM", () => {
   log("signal", { signal: "SIGTERM" });

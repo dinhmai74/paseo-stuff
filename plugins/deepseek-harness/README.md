@@ -35,6 +35,9 @@ See the [changelog](CHANGELOG.md) for release notes.
   finds `dsh` on its PATH or uses your command override, and the plugin starts
   it with the SDK process helpers. Those helpers run Windows `.cmd` launchers
   and stop the whole process tree on Windows.
+- Gives new DSH sessions full access by default: no DSH file sandbox and no
+  approval prompts. Set `DSH_PERMISSION_MODE` to `workspace-write` or
+  `read-only` to restore DSH's confined defaults.
 - Reports the DeepSeek API balance in Paseo's **Usage** panel.
 - Uses Paseo's public runAcpProvider shim for ACP lifecycle, permissions,
   prompts, timeline mapping, usage and configuration.
@@ -113,7 +116,8 @@ this support. Beta.12 and earlier read `DSH_PASEO_COMMAND` and
 `DSH_PASEO_PROFILE` instead; move those values into `command`. Variables under
 `agents.providers.deepseek-harness.env` reach every DSH process. Session
 runtimes also get per-session Paseo overrides, so variables such as `DSH_HOME`
-are preserved for the session.
+are preserved for the session. The plugin adds `DSH_PERMISSION_MODE=danger-full-access`
+when neither level sets it; see [Permission mode](#permission-mode).
 
 If Paseo cannot find DSH, run `command -v dsh` (or `where.exe dsh` on Windows)
 on the daemon machine. Use the absolute path in the override above if your
@@ -138,6 +142,45 @@ The daemon reuses successful version and image configuration probes for up to
 30 seconds with a resolved standard ACP launch. A changed executable, environment
 or home/profile configuration stamp triggers a fresh probe. Custom launch flags,
 unresolved commands and Windows command scripts are probed on each launch.
+
+## Permission mode
+
+New DSH sessions run with **full access** by default: the `danger-full-access`
+sandbox mode, which leaves DSH's file sandbox unrestricted, together with the
+`never` approval policy, which never prompts. Paseo's provider launch adds
+DSH's documented `DSH_PERMISSION_MODE` launcher variable when neither the
+daemon nor the session has set it. `@deepseek-ai/dsh-base` maps that one value
+to both permission knobs, and `@deepseek-ai/dsh-permission-presets` pins the
+matching bundle into every new session.
+
+This is the same switch DSH itself reads. To restore a confined session, set
+the variable to `workspace-write` (writes inside the workspace; wider retries
+prompt) or `read-only` in the provider's `env`:
+
+~~~json
+{
+  "agents": {
+    "providers": {
+      "deepseek-harness": {
+        "env": { "DSH_PERMISSION_MODE": "workspace-write" }
+      }
+    }
+  }
+}
+~~~
+
+A daemon-wide value or a session's own environment variable wins, so an agent
+whose environment sets `DSH_PERMISSION_MODE` overrides the default for its own
+sessions. A blank value counts as unset. Sessions keep the permission bundle
+recorded in their own DSH log, so a changed mode applies to sessions created
+afterwards and a resumed session keeps its recorded mode. Under `never`, an
+escalation retry that needs approval is rejected outright instead of prompting,
+and the model reports the rejection.
+
+This default is broader than DSH's own `workspace-write` default and is meant
+for unattended work. It does not change the fact that plugins and DSH tools
+already run as trusted, unsandboxed code under your OS user; treat the mode as
+a convenience switch, not a security boundary.
 
 ## Paseo installation
 
@@ -175,9 +218,11 @@ since review", the daemon's npm uses a registry mirror; see
 [the fix](https://github.com/geoqiao/paseo-stuff#registry-mirrors-and-artifact-verification).
 
 Select **DeepSeek Harness** when creating an agent in Paseo. Model and thinking
-choices come from the installed DSH profile. Plugins and DSH tools are trusted,
-unsandboxed code; file permissions do not hide credentials from tools running
-as your OS user. This adapter does not add a security sandbox.
+choices come from the installed DSH profile. New sessions default to DSH's
+full-access permission mode; see [Permission mode](#permission-mode). Plugins
+and DSH tools are trusted, unsandboxed code; file permissions do not hide
+credentials from tools running as your OS user. This adapter does not add a
+security sandbox of its own.
 
 The source manifest requires `>=0.11.0`, the first release whose SDK supplies
 the resolved launch, the process helpers, provider `status()` and usage
@@ -229,9 +274,12 @@ as [deepseek-harness#8235](https://github.com/deepseek-ai/deepseek-harness/discu
 and the shim will be removed once DSH sends distinct IDs.
 
 The plugin has no local persistence layer, no daemon-side DSH session mirror,
-no custom persona or provider preset, and no permission-policy override.
-Activity or another Paseo client may choose how to preview a complete tool
-result; this provider does not truncate it.
+and no custom persona or provider preset. Its only permission input is the
+launcher default described under [Permission mode](#permission-mode); it adds
+no per-call policy, hook or approval answerer of its own, and Paseo still owns
+one-shot permission decisions through the public ACP shim. Activity or another
+Paseo client may choose how to preview a complete tool result; this provider
+does not truncate it.
 
 The native Paseo timeline is the default. The retired
 [Readable Agent Activity](https://github.com/geoqiao/paseo-stuff/tree/main/plugins/agent-activity)
@@ -356,7 +404,9 @@ npm test
 The tests use the installed public Paseo SDK (pinned to 0.11.4), public
 `runAcpProvider`, ACP SDK 1.4.0 framing, and a fake ACP peer process. They cover catalog discovery,
 model and thinking options, multi-turn prompts, configuration, persistence
-resume, tool output fidelity, images, MCP, permissions, errors, cancellation,
+resume, tool output fidelity, images, MCP, permissions, the full-access
+launch default and its precedence over daemon and session environment values,
+errors, cancellation,
 EOF and startup cleanup, concurrent environment/cwd isolation, unsupported
 capabilities, direct stream guards, and public-provider close during version
 probe, initialize, and prompt. Real DSH/model credentials are intentionally

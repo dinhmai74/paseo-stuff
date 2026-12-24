@@ -15,6 +15,7 @@ plugin_directories=(
   agent-activity
   attention-span
   jira
+  changes-quiz
 )
 
 usage() {
@@ -32,6 +33,7 @@ Plugins:
   agent-activity     ID readable-agent-activity (retired, still installable)
   attention-span     ID attention-span (submodule)
   jira               ID paseo-jira (submodule)
+  changes-quiz       ID changes-quiz
 
 Options:
   -n, --dry-run   Print the Paseo command each plugin would use, install nothing
@@ -39,13 +41,16 @@ Options:
 
 Running and disabled plugin IDs are left as they are. A failed ID must be
 repaired or removed before it is retried. Each new installation is staged under
-$HOME/.paseo/plugins so its prepared files stay where the plugin expects them.
+$HOME/.paseo/plugins and handed to Paseo, which runs the preparation commands the
+plugin declares in `paseo-plugin.json` "build" before it compiles it. install.sh
+installs no dependencies of its own, so a plugin's build may use development tools
+(Math Renderer needs TypeScript and markdown-it to generate its parser and WASM).
 EOF
 }
 
 plugin_directory() {
   case "$1" in
-    deepseek-harness | math-renderer | zcode | agent-activity | attention-span | jira) printf '%s\n' "$1" ;;
+    deepseek-harness | math-renderer | zcode | agent-activity | attention-span | jira | changes-quiz) printf '%s\n' "$1" ;;
     *) return 1 ;;
   esac
 }
@@ -58,6 +63,7 @@ plugin_name() {
     agent-activity) printf 'Readable Agent Activity\n' ;;
     attention-span) printf 'Attention Span\n' ;;
     jira) printf 'Jira\n' ;;
+    changes-quiz) printf 'Changes Quiz\n' ;;
   esac
 }
 
@@ -69,6 +75,7 @@ plugin_id() {
     agent-activity) printf 'readable-agent-activity\n' ;;
     attention-span) printf 'attention-span\n' ;;
     jira) printf 'paseo-jira\n' ;;
+    changes-quiz) printf 'changes-quiz\n' ;;
   esac
 }
 
@@ -80,20 +87,6 @@ manifest_id() {
       const manifest = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
       if (typeof manifest.id !== "string" || manifest.id === "") throw new Error("paseo-plugin.json has no id");
       process.stdout.write(manifest.id);
-    } catch (error) {
-      console.error(error.message);
-      process.exit(2);
-    }
-  ' "$1"
-}
-
-# Prints the `dependencies` and `scripts.postinstall` facts install.sh needs from a manifest.
-manifest_facts() {
-  node -e '
-    const fs = require("node:fs");
-    try {
-      const manifest = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-      process.stdout.write(`${Object.keys(manifest.dependencies ?? {}).length > 0 ? 1 : 0} ${typeof manifest.scripts?.postinstall === "string" ? 1 : 0}`);
     } catch (error) {
       console.error(error.message);
       process.exit(2);
@@ -134,27 +127,66 @@ plugin_state() {
   ' "$id" <<<"$listing"
 }
 
-# Runs the preparation a plugin needs before Paseo evaluates it. Each command runs
-# inside the staging directory: npm misreads a lockfile when handed --prefix.
+# Reads a plugin's own `build` commands from its paseo-plugin.json into `build_words`,
+# as "argv length, then that many words", unit-separated so no word needs shell quoting.
+read_build() {
+  local manifest="$1"
+  build_words=()
+
+  # The command's own status counts: a process substitution would hide it, and a
+  # malformed build would then read as a plugin with nothing to run.
+  local stream
+  if ! stream="$(node -e '
+    const fs = require("node:fs");
+    try {
+      const manifest = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+      const build = manifest.build ?? [];
+      if (!Array.isArray(build) || build.some((argv) => !Array.isArray(argv) || argv.length === 0 || argv.some((arg) => typeof arg !== "string"))) {
+        throw new Error("paseo-plugin.json build must be a list of non-empty string arrays");
+      }
+      for (const argv of build) process.stdout.write([String(argv.length), ...argv].join("\u001f") + "\u001f");
+    } catch (error) {
+      console.error(error.message);
+      process.exit(2);
+    }
+  ' "$manifest")"; then
+    return 2
+  fi
+
+  local rest="$stream" word
+  while [[ -n "$rest" ]]; do
+    word="${rest%%$'\x1f'*}"
+    build_words+=("$word")
+    rest="${rest#*$'\x1f'}"
+  done
+}
+
+# Prints a plugin's build commands one per line, for --dry-run.
+describe_build() {
+  if ! read_build "$1"; then return 2; fi
+  local index=0 count
+  while (( index < ${#build_words[@]} )); do
+    count="${build_words[index]}"
+    printf '%s\n' "${build_words[*]:index + 1:count}"
+    (( index += count + 1 ))
+  done
+}
+
+# What Paseo does itself on install, from the staged checkout: the plugin's own
+# `build` commands. Nothing is installed here, so a plugin whose preparation needs
+# development tools (Math Renderer's TypeScript and markdown-it) still gets them.
+# Each command runs in the staging directory; npm misreads a lockfile given --prefix.
 prepare_plugin() {
-  local directory="$1"
-  local staging="$2"
+  local staging="$1"
 
-  local facts
-  facts="$(manifest_facts "$staging/package.json")" || return 2
-  local has_dependencies="${facts% *}" has_postinstall="${facts#* }"
-
-  if [[ "$has_dependencies" == "1" ]]; then
-    local install_args=(ci --omit=dev --ignore-scripts --no-audit --no-fund)
-    if [[ "$directory" == "deepseek-harness" ]]; then
-      install_args+=(--legacy-peer-deps)
-    fi
-    (cd "$staging" && npm "${install_args[@]}") || return 2
-  fi
-
-  if [[ "$has_postinstall" == "1" && "$directory" == "zcode" ]]; then
-    (cd "$staging" && node scripts/patch-zcode-acp.mjs)
-  fi
+  if ! read_build "$staging/paseo-plugin.json"; then return 2; fi
+  local index=0 count
+  while (( index < ${#build_words[@]} )); do
+    count="${build_words[index]}"
+    local -a argv=("${build_words[@]:index + 1:count}")
+    (( index += count + 1 ))
+    (cd "$staging" && "${argv[@]}") || return 2
+  done
 }
 
 install_plugin() {
@@ -174,6 +206,20 @@ install_plugin() {
     return 2
   fi
 
+  if [[ "$dry_run" == "1" ]]; then
+    printf 'Would install %s from %s:\n' "$id" "$root/plugins/$directory"
+    printf '  rsync -a --exclude=node_modules --exclude=dist-plugin --exclude=.git --exclude=.pi %s/ <staging>/\n' \
+      "$root/plugins/$directory"
+    local commands
+    if ! commands="$(describe_build "$root/plugins/$directory/paseo-plugin.json")"; then return 2; fi
+    if [[ -n "$commands" ]]; then
+      printf '  then Paseo runs the build its paseo-plugin.json declares, from <staging>:\n'
+      printf '%s\n' "$commands" | sed 's/^/    /'
+    fi
+    printf '  paseo --home %s plugin install <staging> --id %s\n' "$home" "$id"
+    return
+  fi
+
   local status
   if plugin_state "$id"; then
     status=0
@@ -189,14 +235,6 @@ install_plugin() {
     *) return "$status" ;;
   esac
 
-  if [[ "$dry_run" == "1" ]]; then
-    printf 'Would install %s from %s:\n' "$id" "$root/plugins/$directory"
-    printf '  rsync -a --exclude=node_modules --exclude=dist-plugin --exclude=.git --exclude=.pi %s/ <staging>/\n' \
-      "$root/plugins/$directory"
-    printf '  paseo --home %s plugin install <staging> --id %s\n' "$home" "$id"
-    return
-  fi
-
   mkdir -p "$home/plugins/$id"
   local installation
   installation="$(mktemp -d "$home/plugins/$id/.install.XXXXXX")"
@@ -205,7 +243,7 @@ install_plugin() {
   if ! { mkdir "$staging" &&
     rsync -a --exclude=node_modules --exclude=dist-plugin --exclude=.git --exclude=.pi \
       "$root/plugins/$directory/" "$staging/" &&
-    prepare_plugin "$directory" "$staging" &&
+    prepare_plugin "$staging" &&
     paseo "${paseo_args[@]}" plugin install "$staging" --id "$id"; }; then
     rm -rf "$installation"
     return 1

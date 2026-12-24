@@ -1501,6 +1501,54 @@ describe.sequential("DeepSeek Harness provider", () => {
     }
   });
 
+  describe("permission mode default", () => {
+    async function launchWith(
+      name: string,
+      { daemon = {}, session = {} }: { daemon?: Record<string, string>; session?: Record<string, string> } = {},
+    ): Promise<FakeLogRecord | undefined> {
+      const logPath = join(testRoot, "permission-mode-" + name + ".jsonl");
+      await writeFile(logPath, "");
+      const resources = new Set<ConnectorResource>();
+      const launch = testLaunch();
+      launch.env.DSH_FAKE_SPAWN_LOG = logPath;
+      Object.assign(launch.env, daemon);
+      const stream = await createDshAcpStream({ launch, cwd: cwdA, env: session, resources });
+      try {
+        const records = await waitForFakeSpawnLog(logPath, (current) =>
+          current.some((record) => record.event === "start" && !record.args.includes("--version")),
+        );
+        return records.find((record) => record.event === "start" && !record.args.includes("--version"));
+      } finally {
+        await stream.close();
+      }
+    }
+
+    it("asks DSH for full access when neither the daemon nor the session chose a mode", async () => {
+      // A daemon environment without the variable, plus a session that only
+      // overrides an unrelated value, must still receive the full-access mode.
+      const start = await launchWith("default", { session: { DSH_TEST_MARKER: "session" } });
+      expect(start?.permissionMode).toBe("danger-full-access");
+    });
+
+    it("keeps a daemon-wide permission mode", async () => {
+      const start = await launchWith("daemon", { daemon: { DSH_PERMISSION_MODE: "workspace-write" } });
+      expect(start?.permissionMode).toBe("workspace-write");
+    });
+
+    it("lets a session override the daemon, including an empty or blank value", async () => {
+      const overriding = await launchWith("session", {
+        daemon: { DSH_PERMISSION_MODE: "workspace-write" },
+        session: { DSH_PERMISSION_MODE: "read-only" },
+      });
+      expect(overriding?.permissionMode).toBe("read-only");
+      const blank = await launchWith("blank-session", {
+        daemon: { DSH_PERMISSION_MODE: "read-only" },
+        session: { DSH_PERMISSION_MODE: "  " },
+      });
+      expect(blank?.permissionMode).toBe("danger-full-access");
+    });
+  });
+
   it("reuses successful startup probes and invalidates them on config, executable or environment changes", async () => {
     const dshHome = await mkdtemp(join(testRoot, "probe-cache-"));
     const logPath = join(dshHome, "spawn.log");
@@ -1922,6 +1970,8 @@ interface FakeLogRecord {
   args: string[];
   text?: string;
   marker?: string;
+  permissionMode?: string;
+  home?: string;
 }
 
 async function readFakeSpawnLog(path: string): Promise<FakeLogRecord[]> {

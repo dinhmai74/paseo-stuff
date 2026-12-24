@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+- Give new DSH sessions full access by default. The provider launch supplies
+  DSH's documented `DSH_PERMISSION_MODE` launcher variable as
+  `danger-full-access` when neither the daemon's provider environment nor the
+  session's environment sets it, so a fresh session runs without the DSH file
+  sandbox and without approval prompts. `@deepseek-ai/dsh-base` maps that value
+  to the sandbox mode and the `never` approval policy, and
+  `@deepseek-ai/dsh-permission-presets` pins the same bundle into the session.
+  An explicit daemon-wide or per-session value still wins, so
+  `workspace-write` or `read-only` restores a confined session; a blank value
+  counts as unset. Sessions keep the bundle recorded in their own DSH log, so
+  the change applies to sessions created after upgrading, and resumed sessions
+  keep their recorded mode. Verified with official DSH 0.2.2-rc.5 through the
+  provider's own connector: a stock launch recorded `danger-full-access` plus
+  `never`, and a `workspace-write` override recorded `workspace-write` plus
+  `ask`.
+
 ## 0.1.0-beta.27 — 2026-12-18
 
 - Add the DeepSeek whale icon for the Paseo plugin gallery and web catalog.
